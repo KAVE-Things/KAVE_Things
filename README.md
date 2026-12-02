@@ -136,6 +136,4 @@ Schedule: `*/5 * * * *`.
 - PWA install prompt and service worker.
 - Offline fallback.
 - Safe area insets for phones.
-# KAVE_Things
-# KAVE_Things
-# KAVE_Things
+
