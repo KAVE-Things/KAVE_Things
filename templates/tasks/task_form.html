@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{% if task %}Edit Task ·{% else %}Add Task ·{% endif %} KAVE Things{% endblock %}
+{% block nav_tasks %}active{% endblock %}
+{% block data_page %}tasks{% endblock %}
+{% block content %}
+<section class="kave-card kave-form-card">
+  <header class="kave-card-header">
+    <h2><i class="bi bi-list-task"></i> {% if task %}Edit Task{% else %}Add Task{% endif %}</h2>
+  </header>
+  <form method="post" class="kave-form" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="kave-field">
+      {{ form.title.label_tag }}
+      {{ form.title }}
+      {% for error in form.title.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-field">
+      {{ form.description.label_tag }}
+      {{ form.description }}
+      {% for error in form.description.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-form-row">
+      <div class="kave-field">
+        {{ form.assigned_to.label_tag }}
+        {{ form.assigned_to }}
+        {% for error in form.assigned_to.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="kave-field">
+        {{ form.category.label_tag }}
+        {{ form.category }}
+        {% for error in form.category.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+    </div>
+    <div class="kave-form-row">
+      <div class="kave-field">
+        {{ form.priority.label_tag }}
+        {{ form.priority }}
+        {% for error in form.priority.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="kave-field">
+        {{ form.due_date.label_tag }}
+        {{ form.due_date }}
+        {% for error in form.due_date.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+    </div>
+    <div class="kave-field">
+      {{ form.due_time.label_tag }}
+      {{ form.due_time }}
+      {% for error in form.due_time.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-kave" type="submit">Save Task</button>
+      <a class="btn btn-kave-outline" href="{% if task %}{% url 'task_list' %}{% else %}{% url 'task_list' %}{% endif %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

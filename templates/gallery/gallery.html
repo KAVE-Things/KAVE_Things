@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Image Gallery · KAVE Things{% endblock %}
+{% block nav_gallery %}active{% endblock %}
+{% block data_page %}gallery{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Shared activity moments</p>
+    <h1>Image Gallery</h1>
+    <p class="kave-muted">Upload photos from phones or computers, add captions and review the shared feed.</p>
+  </div>
+  <a class="btn btn-kave" href="{% url 'image_upload' %}"><i class="bi bi-camera-reels"></i> Post</a>
+</section>
+
+<div class="kave-segmented" role="tablist">
+  <a class="kave-segmented-link {% if scope == 'all' %}active{% endif %}" href="{% url 'gallery' %}"><i class="bi bi-globe2"></i> Everyone</a>
+  <a class="kave-segmented-link {% if scope == 'mine' %}active{% endif %}" href="{% url 'gallery' %}?scope=mine"><i class="bi bi-person"></i> Mine</a>
+</div>
+
+{% if images %}
+<section class="kave-gallery-grid">
+  {% for image in images %}
+    <article class="kave-gallery-card">
+      <a href="{% url 'image_detail' image.id %}" class="kave-gallery-media" data-image-url="{{ image.image.url }}" data-delete-url="{% url 'image_delete' image.id %}" data-caption="{{ image.caption|escape }}" data-uploader="{{ image.user.profile.name }}" data-date="{{ image.created_at|date:'c' }}">
+        <img src="{{ image.thumbnail_url }}" alt="{{ image.caption }}" loading="lazy">
+      </a>
+      <div class="kave-gallery-body">
+        <strong>{{ image.caption|default:image.user.profile.name }}</strong>
+        {% if image.description %}<p>{{ image.description }}</p>{% endif %}
+        <small class="kave-muted">by {{ image.user.profile.name }} · {{ image.created_at|date:"M j, H:i" }}</small>
+        {% if image.user_id == user.id or user.is_staff %}
+          <form method="post" action="{% url 'image_delete' image.id %}" onsubmit="return confirm('Delete this photo?');">
+            {% csrf_token %}
+            <button class="btn btn-kave-ghost-danger btn-sm" type="submit"><i class="bi bi-trash3"></i> Delete</button>
+          </form>
+        {% endif %}
+      </div>
+    </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="kave-empty">No images in this view yet. Post one to start the shared activity memory.</div>
+{% endif %}
+
+{% if page_obj.has_other_pages %}
+<nav class="kave-pagination" aria-label="Image gallery pages">
+  {% if page_obj.has_previous %}<a class="btn btn-kave-outline btn-sm" href="{% url 'gallery' %}?page={{ page_obj.previous_page_number }}{% if scope != 'all' %}&scope={{ scope }}{% endif %}"><i class="bi bi-chevron-left"></i></a>{% endif %}
+  <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a class="btn btn-kave-outline btn-sm" href="{% url 'gallery' %}?page={{ page_obj.next_page_number }}{% if scope != 'all' %}&scope={{ scope }}{% endif %}"><i class="bi bi-chevron-right"></i></a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

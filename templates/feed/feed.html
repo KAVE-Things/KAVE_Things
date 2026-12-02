@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Activity Feed · KAVE Things{% endblock %}
+{% block nav_feed %}active{% endblock %}
+{% block data_page %}feed{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Shared living room</p>
+    <h1>Activity Feed</h1>
+    <p class="kave-muted">Task updates, completed habits, new activities and photo moments in one place.</p>
+  </div>
+  <a class="btn btn-kave" href="{% url 'task_create' %}"><i class="bi bi-plus-lg"></i> Add Task</a>
+</section>
+
+<section class="kave-feed">
+  {% for item in feed_items %}
+    <article class="kave-feed-card">
+      <span class="kave-avatar kave-avatar-md">{{ item.actor_initials }}</span>
+      <div class="kave-feed-copy">
+        <div class="kave-feed-topline">
+          <strong>{{ item.actor_name }}</strong>
+          <span class="{% if 'completed' in item.action or 'created' in item.action %}kave-badge kave-badge-success{% elif 'deleted' in item.action %}kave-badge kave-badge-danger{% else %}kave-badge kave-badge-muted{% endif %}"><i class="bi {{ item.icon }}"></i> {{ item.get_action_display }}</span>
+        </div>
+        <p>{{ item.message }}</p>
+        <small class="kave-muted">{{ item.created_at|timesince }} · {{ item.created_at|date:"H:i" }}</small>
+      </div>
+    </article>
+  {% empty %}
+    <div class="kave-empty">The feed is quiet. Add tasks, log activities or share photos.</div>
+  {% endfor %}
+</section>
+
+{% if page_obj.has_other_pages %}
+<nav class="kave-pagination" aria-label="Feed pages">
+  {% if page_obj.has_previous %}<a class="btn btn-kave-outline btn-sm" href="{% url 'activity_feed' %}?page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+  <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a class="btn btn-kave-outline btn-sm" href="{% url 'activity_feed' %}?page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

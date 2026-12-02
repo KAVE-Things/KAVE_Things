@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Daily Agenda · KAVE Things{% endblock %}
+{% block nav_schedule %}active{% endblock %}
+{% block data_page %}schedule{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Daily timeline</p>
+    <h1>Agenda for {{ selected|date:"l, F j, Y" }}</h1>
+    <p class="kave-muted">{{ pending_count }} pending · {{ completed_count }} completed · {{ activities|length }} logged activities</p>
+  </div>
+  <div class="kave-toolbar-actions">
+    <a class="kave-icon-button" href="{% url 'agenda' %}?date={{ prev_date|date:'Y-m-d' }}" aria-label="Previous day"><i class="bi bi-chevron-left"></i></a>
+    <a class="kave-icon-button" href="{% url 'agenda' %}?date={{ next_date|date:'Y-m-d' }}" aria-label="Next day"><i class="bi bi-chevron-right"></i></a>
+    <a class="btn btn-kave-outline btn-sm" href="{% url 'agenda' %}?date={{ today|date:'Y-m-d' }}">Today</a>
+  </div>
+</section>
+
+<section class="kave-card kave-agenda-card">
+  {% for event in events %}
+    <form method="post" action="{% url 'occurrence_toggle' %}" class="kave-agenda-item-wrap">
+      {% csrf_token %}
+      <input type="hidden" name="task_id" value="{{ event.task.id }}">
+      <input type="hidden" name="date" value="{{ event.date|date:'Y-m-d' }}">
+      <button type="submit" data-occurrence-toggle class="kave-agenda-item {% if event.completed %}is-completed{% endif %}">
+        <span class="kave-agenda-time">{{ event.task.start_time|default:event.task.due_time|date:"H:i" }}</span>
+        <span class="kave-event-copy">
+          <strong>{{ event.task.title }}</strong>
+          <small class="kave-muted">{{ event.task.assigned_label }} · {{ event.task.priority_label }} priority · {{ event.task.category_label }}</small>
+          {% if event.task.description %}<small>{{ event.task.description }}</small>{% endif %}
+        </span>
+        <span class="kave-task-check">
+          <span class="kave-task-checkbox">
+            {% if event.completed %}<i class="bi bi-check-circle-fill"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}
+          </span>
+        </span>
+      </button>
+    </form>
+  {% empty %}
+    <div class="kave-empty">No scheduled events for this date.</div>
+  {% endfor %}
+</section>
+
+<section class="kave-card">
+  <header class="kave-card-header">
+    <h2><i class="bi bi-activity"></i> Logged activities</h2>
+    <a class="kave-link" href="{% url 'activity_create' %}?date={{ selected|date:'Y-m-d' }}">Log activity</a>
+  </header>
+  <div class="kave-agenda-activities">
+    {% for activity in activities %}
+      <article class="kave-activity-card">
+        <span class="kave-stat-icon kave-stat-icon-pink"><i class="bi bi-activity"></i></span>
+        <div class="kave-event-copy">
+          <strong>{{ activity.title }}</strong>
+          <small class="kave-muted">{{ activity.user.profile.name }} · {{ activity.category_label }}</small>
+        </div>
+        {% if activity.duration_minutes %}<span class="kave-chip"><i class="bi bi-hourglass"></i> {{ activity.duration_minutes }} min</span>{% endif %}
+      </article>
+    {% empty %}
+      <div class="kave-empty">Nothing logged yet.</div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

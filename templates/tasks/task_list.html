@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == "mine" %}My Tasks ·{% else %}Shared To-Do List ·{% endif %} KAVE Things{% endblock %}
+{% block nav_my_tasks %}{% if mode == "mine" %}active{% endif %}{% endblock %}
+{% block nav_shared_tasks %}{% if mode != "mine" %}active{% endif %}{% endblock %}
+{% block data_page %}tasks{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Shared workspace</p>
+    <h1>{% if mode == "mine" %}My Tasks{% else %}Shared To-Do List{% endif %}</h1>
+    <p class="kave-muted">Both authorized members can complete and update the same checklist.</p>
+  </div>
+  <a class="btn btn-kave" href="{% url 'task_create' %}"><i class="bi bi-plus-lg"></i> Task</a>
+</section>
+
+<section class="kave-card kave-progress-card">
+  <div class="kave-progress-copy">
+    <strong>{{ progress }}%</strong>
+    <span>overall completion</span>
+  </div>
+  <div class="kave-progress-bar-wrap"><div class="progress kave-progress"><div class="progress-bar kave-progress-bar" style="width: {{ progress }}%"></div></div></div>
+  <div class="kave-progress-numbers"><small>{{ completed_count }} completed</small><small>{{ pending_count }} pending</small></div>
+</section>
+
+<section class="kave-card">
+  <form class="kave-filter-bar" method="get" action="{% url 'task_list' %}">
+    <input class="form-control kave-input" type="search" name="q" value="{{ filters.q }}" placeholder="Search tasks…" aria-label="Search tasks">
+    <select class="form-select kave-input" name="status" aria-label="Task status">
+      <option value="all" {% if filters.status == "all" %}selected{% endif %}>All</option>
+      <option value="pending" {% if filters.status == "pending" %}selected{% endif %}>Pending</option>
+      <option value="completed" {% if filters.status == "completed" %}selected{% endif %}>Completed</option>
+    </select>
+    <select class="form-select kave-input" name="priority" aria-label="Task priority">
+      <option value="all" {% if not filters.priority %}selected{% endif %}>All priorities</option>
+      <option value="high" {% if filters.priority == "high" %}selected{% endif %}>High</option>
+      <option value="medium" {% if filters.priority == "medium" %}selected{% endif %}>Medium</option>
+      <option value="low" {% if filters.priority == "low" %}selected{% endif %}>Low</option>
+    </select>
+    <select class="form-select kave-input" name="category" aria-label="Task category">
+      <option value="all" {% if not filters.category %}selected{% endif %}>All categories</option>
+      <option value="personal" {% if filters.category == "personal" %}selected{% endif %}>Personal</option>
+      <option value="work" {% if filters.category == "work" %}selected{% endif %}>Work</option>
+      <option value="study" {% if filters.category == "study" %}selected{% endif %}>Study</option>
+      <option value="health" {% if filters.category == "health" %}selected{% endif %}>Health & Fitness</option>
+      <option value="home" {% if filters.category == "home" %}selected{% endif %}>Home</option>
+      <option value="routine" {% if filters.category == "routine" %}selected{% endif %}>Routine</option>
+      <option value="other" {% if filters.category == "other" %}selected{% endif %}>Other</option>
+    </select>
+    <select class="form-select kave-input" name="assignee" aria-label="Task assignment">
+      <option value="all" {% if filters.assignee == "all" or not filters.assignee %}selected{% endif %}>Everyone</option>
+      <option value="both" {% if filters.assignee == "both" %}selected{% endif %}>Both</option>
+      {% for user in users %}
+        <option value="{{ user.id }}" {% if filters.assignee|stringformat:"s" == user.id|stringformat:"s" %}selected{% endif %}>{{ user.profile.name }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-kave-outline" type="submit"><i class="bi bi-search"></i> Filter</button>
+    {% if filters.q or filters.status != "all" or filters.priority or filters.category or filters.assignee %}
+      <a class="btn btn-kave-ghost" href="{% url 'task_list' %}"><i class="bi bi-x-circle"></i> Clear</a>
+    {% endif %}
+  </form>
+</section>
+
+{% if status == "pending" %}
+  <section class="kave-task-list">
+    {% for task in pending_tasks %}
+      {% include "tasks/task_card.html" %}
+    {% empty %}
+      <div class="kave-empty"><i class="bi bi-check2-circle"></i> No pending tasks. Nice calm mode.</div>
+    {% endfor %}
+  </section>
+{% elif status == "completed" %}
+  <section class="kave-task-list">
+    {% for task in completed_tasks %}
+      {% include "tasks/task_card.html" %}
+    {% empty %}
+      <div class="kave-empty">No completed tasks yet.</div>
+    {% endfor %}
+  </section>
+{% else %}
+  <section class="kave-task-list">
+    <h2 class="kave-list-heading">Pending</h2>
+    {% for task in pending_tasks %}
+      {% include "tasks/task_card.html" %}
+    {% empty %}
+      <div class="kave-empty"><i class="bi bi-check2-circle"></i> No pending tasks. Nice calm mode.</div>
+    {% endfor %}
+  </section>
+  <section class="kave-task-list">
+    <h2 class="kave-list-heading">Completed</h2>
+    {% for task in completed_tasks %}
+      {% include "tasks/task_card.html" %}
+    {% empty %}
+      <div class="kave-empty">No completed tasks yet.</div>
+    {% endfor %}
+  </section>
+{% endif %}
+{% endblock %}

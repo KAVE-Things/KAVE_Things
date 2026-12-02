@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Post Activity Image · KAVE Things{% endblock %}
+{% block nav_gallery %}active{% endblock %}
+{% block data_page %}gallery{% endblock %}
+{% block content %}
+<section class="kave-card kave-form-card">
+  <header class="kave-card-header">
+    <h2><i class="bi bi-camera"></i> Post an Activity Image</h2>
+  </header>
+  <form method="post" enctype="multipart/form-data" class="kave-form" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="kave-field">
+      {{ form.image.label_tag }}
+      {{ form.image }}
+      <small class="kave-muted">JPG, JPEG, PNG or WEBP only. Maximum 8 MB. Clear photos work best.</small>
+      {% for error in form.image.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-field">
+      {{ form.caption.label_tag }}
+      {{ form.caption }}
+      {% for error in form.caption.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-field">
+      {{ form.description.label_tag }}
+      {{ form.description }}
+      {% for error in form.description.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-kave" type="submit">Share Photo</button>
+      <a class="btn btn-kave-outline" href="{% url 'gallery' %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

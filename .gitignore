@@ -1,0 +1,9 @@
+*.pyc
+__pycache__/
+*.sqlite3
+media/
+staticfiles/
+.env
+!.env.example
+.DS_Store
+db.sqlite3

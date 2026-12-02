@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{% if activity %}Edit Activity ·{% else %}Log Activity ·{% endif %} KAVE Things{% endblock %}
+{% block nav_activities %}active{% endblock %}
+{% block data_page %}activities{% endblock %}
+{% block content %}
+<section class="kave-card kave-form-card">
+  <header class="kave-card-header">
+    <h2><i class="bi bi-journal-plus"></i> {% if activity %}Edit Activity{% else %}Log New Activity{% endif %}</h2>
+  </header>
+  <form method="post" class="kave-form" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="kave-field">
+      {{ form.title.label_tag }}
+      {{ form.title }}
+      {% for error in form.title.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-field">
+      {{ form.description.label_tag }}
+      {{ form.description }}
+      {% for error in form.description.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-form-row">
+      <div class="kave-field">
+        {{ form.date.label_tag }}
+        {{ form.date }}
+        {% for error in form.date.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="kave-field">
+        {{ form.category.label_tag }}
+        {{ form.category }}
+        {% for error in form.category.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+    </div>
+    <div class="kave-field">
+      {{ form.duration_minutes.label_tag }}
+      {{ form.duration_minutes }}
+      {% for error in form.duration_minutes.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-kave" type="submit">Save Activity</button>
+      <a class="btn btn-kave-outline" href="{% url 'activity_list' %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

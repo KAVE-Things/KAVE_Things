@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Image · KAVE Things{% endblock %}
+{% block nav_gallery %}active{% endblock %}
+{% block data_page %}gallery{% endblock %}
+{% block content %}
+<article class="kave-card kave-image-detail-card">
+  <img src="{{ image.image.url }}" alt="{{ image.caption }}" class="kave-full-image-detail">
+  <div class="kave-image-detail-body">
+    <div>
+      <h1>{{ image.caption|default:image.user.profile.name }}</h1>
+      <p class="kave-muted">Shared by {{ image.user.profile.name }} · {{ image.created_at|date:"l, F j, Y H:i" }}</p>
+      {% if image.description %}<p>{{ image.description }}</p>{% endif %}
+    </div>
+    {% if image.user_id == user.id or user.is_staff %}
+      <form method="post" action="{% url 'image_delete' image.id %}" onsubmit="return confirm('Delete this photo?');">
+        {% csrf_token %}
+        <button class="btn btn-kave-ghost-danger" type="submit"><i class="bi bi-trash3"></i> Delete photo</button>
+      </form>
+    {% endif %}
+  </div>
+</article>
+{% endblock %}

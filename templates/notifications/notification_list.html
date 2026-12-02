@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Notifications · KAVE Things{% endblock %}
+{% block nav_notifications %}active{% endblock %}
+{% block data_page %}notifications{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Stay ahead</p>
+    <h1>Notifications</h1>
+    <p class="kave-muted">Reminders, overdue tasks and shared schedule notices.</p>
+  </div>
+  <form method="post" action="{% url 'notification_read_all' %}">
+    {% csrf_token %}
+    <button class="btn btn-kave-outline" type="submit"><i class="bi bi-check2-all"></i> Mark all read</button>
+  </form>
+</section>
+
+<section class="kave-notification-list">
+  {% for notification in notifications %}
+    <article class="kave-card kave-notification-card {% if notification.is_read %}kave-notification-read{% endif %}">
+      <span class="kave-avatar kave-avatar-md kave-stat-icon-pink"><i class="bi {{ notification.icon }}"></i></span>
+      <div class="kave-event-copy">
+        <strong>{{ notification.title }}</strong>
+        <p>{{ notification.message }}</p>
+        <small class="kave-muted">{{ notification.created_at|timesince }} · {{ notification.task.assigned_label }}</small>
+      </div>
+      <div class="kave-task-actions">
+        <a class="btn btn-kave-outline btn-sm" href="{% url 'agenda' %}?date={{ notification.occurrence_date|default:notification.task.due_date|date:'Y-m-d' }}">Open</a>
+        <form method="post" action="{% url 'notification_read' notification.pk %}?next={{ request.path }}">
+          {% csrf_token %}
+          <button class="btn btn-kave-ghost btn-sm" type="submit">Read</button>
+        </form>
+        <form method="post" action="{% url 'notification_dismiss' notification.pk %}?next={{ request.path }}">
+          {% csrf_token %}
+          <button class="btn btn-kave-ghost-danger btn-sm" type="submit">Dismiss</button>
+        </form>
+      </div>
+    </article>
+  {% empty %}
+    <div class="kave-empty">All caught up. No unread notifications.</div>
+  {% endfor %}
+</section>
+{% endblock %}

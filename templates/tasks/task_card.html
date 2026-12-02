@@ -1,0 +1,39 @@
+<article class="kave-task-card {% if task.is_completed %}is-completed{% endif %}">
+  <form method="post" action="{% url 'task_toggle' task.id %}" class="kave-task-check">
+    {% csrf_token %}
+    {% if mode == "mine" %}<input type="hidden" name="next" value="{% url 'my_tasks' %}">{% endif %}
+    <button type="submit" class="kave-task-check-button" data-task-toggle data-task-id="{{ task.id }}">
+      <span class="kave-task-checkbox">
+        {% if task.is_completed %}<i class="bi bi-check2-circle-fill"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}
+      </span>
+    </button>
+  </form>
+  <div class="kave-task-main">
+    <div class="kave-task-title-row">
+      <h3 class="kave-task-title">{{ task.title }}</h3>
+      <span class="kave-tag kave-tag-{{ task.priority }}">{{ task.priority_label }}</span>
+    </div>
+    {% if task.description %}<p class="kave-task-description">{{ task.description }}</p>{% endif %}
+    <div class="kave-task-meta">
+      <span class="kave-chip"><i class="bi {{ task.category_icon }}"></i> {{ task.category_label }}</span>
+      <span class="kave-chip"><i class="bi bi-person"></i> {{ task.assigned_label }}</span>
+      {% if task.due_date %}
+        <span class="kave-chip {% if task.is_overdue %}kave-chip-danger{% endif %}">
+          <i class="bi bi-calendar-event"></i> {{ task.due_date|date:"M j" }}
+          {% if task.due_time %}<span>{{ task.due_time|time:"H:i" }}</span>{% endif %}
+        </span>
+      {% endif %}
+      <span class="kave-chip"><i class="bi bi-clock"></i> {{ task.time_range }}</span>
+      {% if task.is_recurring %}<span class="kave-chip kave-chip-pink"><i class="bi bi-arrow-repeat"></i> {{ task.recurrence_summary }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="kave-task-actions">
+    <a class="btn btn-kave-outline btn-sm" href="{% url 'task_edit' task.id %}"><i class="bi bi-pencil"></i> Edit</a>
+    {% if task.created_by_id == user.id or user.is_staff %}
+      <form method="post" action="{% url 'task_delete' task.id %}" onsubmit="return confirm('Delete this task?');">
+        {% csrf_token %}
+        <button class="btn btn-kave-ghost-danger btn-sm" type="submit"><i class="bi bi-trash3"></i> Delete</button>
+      </form>
+    {% endif %}
+  </div>
+</article>

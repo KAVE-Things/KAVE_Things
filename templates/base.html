@@ -1,0 +1,182 @@
+{% load static %}
+{% load kave_tags %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15173D">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="KAVE Things">
+  <meta name="description" content="Organize tasks, track daily activities and capture activity moments.">
+  <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
+  <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon.png' %}">
+  <link rel="icon" type="image/png" href="{% static 'icons/icon-192.png' %}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'icons/favicon-32.png' %}">
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+  <link href="{% static 'css/app.css' %}?{% now 'U' %}" rel="stylesheet">
+  {% block head %}{% endblock %}
+  <title>{% block title %}KAVE Things{% endblock %}</title>
+</head>
+<body class="kave-body {% block body_class %}{% endblock %}" data-page="{% block data_page %}{% endblock %}">
+  {% if messages %}
+    <div class="kave-messages" aria-live="polite">
+      {% for message in messages %}
+        <div class="kave-alert kave-alert-{{ message.tags }}" data-message>{{ message }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <aside class="kave-sidebar" id="kaveSidebar" aria-label="Primary navigation">
+    <div class="kave-sidebar-brand">
+      <img class="kave-logo" src="{% static 'images/kave-logo.png' %}" alt="" aria-hidden="true">
+      <div>
+        <strong>KAVE Things</strong>
+        <small>Organize. Track. Capture.</small>
+      </div>
+    </div>
+    <nav class="kave-nav">
+      <a href="{% url 'dashboard' %}" class="kave-nav-link {% block nav_dashboard %}{% endblock %}">
+        <i class="bi bi-house-door-fill"></i><span>Dashboard</span>
+      </a>
+      <a href="{% url 'my_tasks' %}" class="kave-nav-link {% block nav_my_tasks %}{% endblock %}">
+        <i class="bi bi-check2-square"></i><span>My Tasks</span>
+      </a>
+      <a href="{% url 'task_list' %}" class="kave-nav-link {% block nav_shared_tasks %}{% endblock %}">
+        <i class="bi bi-list-task"></i><span>Shared To-Do List</span>
+      </a>
+      <a href="{% url 'activity_list' %}" class="kave-nav-link {% block nav_activities %}{% endblock %}">
+        <i class="bi bi-activity"></i><span>Daily Activities</span>
+      </a>
+      <a href="{% url 'calendar' %}" class="kave-nav-link {% block nav_schedule %}{% endblock %}">
+        <i class="bi bi-calendar3-week"></i><span>Schedule</span>
+      </a>
+      <a href="{% url 'gallery' %}" class="kave-nav-link {% block nav_gallery %}{% endblock %}">
+        <i class="bi bi-images"></i><span>Image Gallery</span>
+      </a>
+      <a href="{% url 'activity_feed' %}" class="kave-nav-link {% block nav_feed %}{% endblock %}">
+        <i class="bi bi-rss-square"></i><span>Activity Feed</span>
+      </a>
+      <a href="{% url 'notifications' %}" class="kave-nav-link kave-nav-notifications {% block nav_notifications %}{% endblock %}">
+        <i class="bi bi-bell"></i><span>Notifications</span>
+        {% if unread_notification_count %}<span class="kave-nav-badge">{{ unread_notification_count }}</span>{% endif %}
+      </a>
+      <a href="{% url 'profile' %}" class="kave-nav-link {% block nav_profile %}{% endblock %}">
+        <i class="bi bi-person-badge"></i><span>Profile</span>
+      </a>
+      <form class="kave-nav-logout" method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="kave-nav-link kave-logout-button">
+          <i class="bi bi-box-arrow-right"></i><span>Logout</span>
+        </button>
+      </form>
+    </nav>
+    <div class="kave-sidebar-footer">Secure KAVE shared workspace</div>
+  </aside>
+  <div class="kave-sidebar-backdrop" id="kaveSidebarBackdrop" data-kave-close-sidebar></div>
+
+  <div class="kave-shell">
+    <header class="kave-topbar">
+      <button class="kave-icon-button kave-menu-button" type="button" data-kave-open-sidebar aria-label="Open menu">
+        <i class="bi bi-list"></i>
+      </button>
+      <a class="kave-brand kave-brand-mobile" href="{% url 'dashboard' %}" data-kave-home>
+        <img class="kave-logo kave-logo-sm" src="{% static 'images/kave-logo.png' %}" alt="KAVE Things">
+      </a>
+      <div class="kave-topbar-right">
+        <span class="kave-today" id="kaveCurrentDate">{% firstof today date %}</span>
+        <div class="kave-topbar-actions">
+          <details class="kave-notification-dropdown">
+            <summary class="kave-icon-button" tabindex="0" aria-label="Notifications">
+              <i class="bi bi-bell"></i>
+              {% if unread_notification_count %}<span class="kave-badge">{{ unread_notification_count }}</span>{% endif %}
+            </summary>
+            <div class="kave-notification-pop">
+              <div class="kave-notification-pop-header">
+                <strong>Notifications</strong>
+                <a href="{% url 'notifications' %}">View all</a>
+              </div>
+              {% for notification in recent_notifications %}
+                <a class="kave-notification-item" href="{% url 'notifications' %}">
+                  <span class="kave-avatar kave-avatar-xs" aria-hidden="true">{{ notification.actor_initials|default:"K" }}</span>
+                  <span>
+                    <strong>{{ notification.title }}</strong>
+                    <small>{{ notification.message }}</small>
+                  </span>
+                </a>
+              {% empty %}
+                <div class="kave-empty">No new notifications yet.</div>
+              {% endfor %}
+            </div>
+          </details>
+          <a class="kave-avatar-link" href="{% url 'profile' %}" aria-label="Open profile">
+            <span class="kave-avatar" id="kaveTopbarAvatar">{% if user.profile.avatar_url %}<img src="{{ user.profile.avatar_url }}" alt="">{% else %}{{ user|display_name|first|upper }}{% endif %}</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="kave-main" id="kaveMain">
+      <div class="kave-content">
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+
+  <nav class="kave-bottom-nav" aria-label="Mobile primary navigation">
+    <a class="kave-bottom-link {% block bottom_home %}{% endblock %}" href="{% url 'dashboard' %}" data-kave-page="dashboard">
+      <i class="bi bi-house-door"></i><span>Home</span>
+    </a>
+    <a class="kave-bottom-link {% block bottom_tasks %}{% endblock %}" href="{% url 'task_list' %}" data-kave-page="tasks">
+      <i class="bi bi-list-task"></i><span>Tasks</span>
+    </a>
+    <a class="kave-bottom-link {% block bottom_schedule %}{% endblock %}" href="{% url 'calendar' %}" data-kave-page="schedule">
+      <i class="bi bi-calendar3-week"></i><span>Schedule</span>
+    </a>
+    <a class="kave-bottom-link {% block bottom_gallery %}{% endblock %}" href="{% url 'gallery' %}" data-kave-page="gallery">
+      <i class="bi bi-images"></i><span>Gallery</span>
+    </a>
+    <a class="kave-bottom-link {% block bottom_profile %}{% endblock %}" href="{% url 'profile' %}" data-kave-page="profile">
+      <i class="bi bi-person-badge"></i><span>Profile</span>
+    </a>
+  </nav>
+
+  <div class="kave-mobile-actions" id="kaveMobileActions" data-kave-hide-on-desktop>
+    <a class="kave-fab kave-fab-add" href="{% url 'task_create' %}" aria-label="Add task">
+      <i class="bi bi-plus-lg"></i>
+    </a>
+    <a class="kave-fab kave-fab-activity" href="{% url 'activity_create' %}" aria-label="Log activity">
+      <i class="bi bi-pencil-square"></i>
+    </a>
+  </div>
+
+  <div class="modal fade kave-image-modal" id="kaveImageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-fullscreen modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content kave-image-modal-content">
+        <div class="modal-header kave-image-modal-header">
+          <strong id="kaveImageCaption">KAVE Things</strong>
+          <button type="button" class="kave-icon-button" data-bs-dismiss="modal" aria-label="Close image">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+        <div class="modal-body kave-image-modal-body">
+          <img id="kaveImageSource" src="" alt="" class="kave-full-image">
+        </div>
+        <div class="modal-footer kave-image-modal-footer">
+          <button type="button" class="btn btn-kave-outline" id="kaveImageDelete" disabled>
+            <i class="bi bi-trash3"></i> Delete
+          </button>
+          <a class="btn btn-kave" href="{% url 'gallery' %}">Back to Gallery</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}" defer></script>
+  <script src="{% static 'js/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

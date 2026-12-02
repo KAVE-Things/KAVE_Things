@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Profile · KAVE Things{% endblock %}
+{% block nav_profile %}active{% endblock %}
+{% block data_page %}profile{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div class="kave-profile-head">
+    <span class="kave-avatar kave-avatar-xl">{% if profile.avatar_url %}<img src="{{ profile.avatar_url }}" alt="{{ profile.name }}">{% else %}{{ profile.name|first|upper }}{% endif %}</span>
+    <div>
+      <p class="kave-eyebrow">Authorized member</p>
+      <h1>{{ profile.name }}</h1>
+      <p class="kave-muted">@{{ user.username }} · member since {{ user.date_joined|date:"F Y" }}</p>
+    </div>
+  </div>
+  <a class="btn btn-kave-outline" href="{% url 'profile' %}">Account details</a>
+</section>
+
+<section class="kave-card">
+  <header class="kave-card-header"><h2><i class="bi bi-person-gear"></i> Profile information</h2></header>
+  <form method="post" enctype="multipart/form-data" class="kave-form" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="kave-field">
+      {{ form.display_name.label_tag }}
+      {{ form.display_name }}
+      {% for error in form.display_name.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-field">
+      {{ form.email.label_tag }}
+      {{ form.email }}
+      {% for error in form.email.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-field">
+      {{ form.bio.label_tag }}
+      {{ form.bio }}
+      {% for error in form.bio.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-field">
+      {{ form.avatar.label_tag }}
+      {{ form.avatar }}
+    </div>
+    <button class="btn btn-kave" type="submit">Save Profile</button>
+    <a class="btn btn-kave-outline" href="{% url 'dashboard' %}">Back to dashboard</a>
+  </form>
+</section>
+
+<section class="kave-stat-grid">
+  <article class="kave-card kave-card-stat"><span class="kave-stat-icon"><i class="bi bi-list-task"></i></span><strong>{{ stats.created }}</strong><span class="kave-stat-label">Created Tasks</span></article>
+  <article class="kave-card kave-card-stat"><span class="kave-stat-icon kave-stat-icon-pink"><i class="bi bi-bullseye"></i></span><strong>{{ stats.assigned }}</strong><span class="kave-stat-label">Assigned Tasks</span></article>
+  <article class="kave-card kave-card-stat"><span class="kave-stat-icon kave-stat-icon-purple"><i class="bi bi-activity"></i></span><strong>{{ stats.activities }}</strong><span class="kave-stat-label">Logged Activities</span></article>
+  <article class="kave-card kave-card-stat"><span class="kave-stat-icon kave-stat-icon-navy"><i class="bi bi-image"></i></span><strong>{{ stats.images }}</strong><span class="kave-stat-label">Uploaded Images</span></article>
+</section>
+
+<section class="kave-card">
+  <header class="kave-card-header"><h2><i class="bi bi-phone-down"></i> Install KAVE Things</h2></header>
+  <p class="kave-muted">Add the shared productivity app to your home screen for a faster native-style experience.</p>
+  <button id="kaveInstallButton" type="button" class="btn btn-kave-outline" style="display: none;"><i class="bi bi-phone-down"></i> Install app</button>
+  <span id="kaveInstallFallback" class="kave-muted">Your device can install this web app automatically.</span>
+</section>
+
+<section class="kave-card">
+  <header class="kave-card-header"><h2><i class="bi bi-box-arrow-right"></i> Session</h2></header>
+  <form method="post" action="{% url 'logout' %}" class="kave-form">
+    {% csrf_token %}
+    <button class="btn btn-kave" type="submit"><i class="bi bi-box-arrow-right"></i> Logout</button>
+  </form>
+</section>
+{% endblock %}

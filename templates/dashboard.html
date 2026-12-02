@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · KAVE Things{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+{% block data_page %}dashboard{% endblock %}
+{% block content %}
+<section class="kave-hero card-kave">
+  <div class="kave-hero-copy">
+    <p class="kave-eyebrow">Good {{ hero_period }}</p>
+    <h1>Hello, {{ profile.name|default:user.username }} 👋</h1>
+    <p class="kave-hero-date" id="kaveDashboardDate">{{ today|date:"l, F j, Y" }}</p>
+    <p class="kave-hero-time">The day is yours — capture progress, share moments, keep focus.</p>
+    <div class="kave-hero-actions">
+      <a class="btn btn-kave btn-kave-lg" href="{% url 'task_create' %}"><i class="bi bi-plus-lg"></i> Add Task</a>
+      <a class="btn btn-kave-outline btn-kave-lg" href="{% url 'activity_create' %}"><i class="bi bi-pencil-square"></i> Log Activity</a>
+    </div>
+  </div>
+  <div class="kave-hero-progress">
+    <span class="kave-hero-progress-label">Focus progress</span>
+    <strong>{{ progress }}%</strong>
+    <div class="progress kave-progress"><div class="progress-bar kave-progress-bar" style="width: {{ progress }}%"></div></div>
+    <small>{{ completed_count }} of {{ total_tasks }} tasks complete</small>
+  </div>
+</section>
+
+<section class="kave-stat-grid" aria-label="Dashboard statistics">
+  <article class="kave-card kave-card-stat">
+    <span class="kave-stat-icon"><i class="bi bi-list-task"></i></span>
+    <strong>{{ total_tasks }}</strong>
+    <span class="kave-stat-label">Total Tasks</span>
+    <small class="kave-muted">{{ pending_count }} pending · {{ completed_count }} completed</small>
+  </article>
+  <article class="kave-card kave-card-stat">
+    <span class="kave-stat-icon kave-stat-icon-pink"><i class="bi bi-calendar3-week"></i></span>
+    <strong>{{ today_activity_count }}</strong>
+    <span class="kave-stat-label">Today's Activities</span>
+    <small class="kave-muted">Logged by both KAVE members</small>
+  </article>
+  <article class="kave-card kave-card-stat">
+    <span class="kave-stat-icon kave-stat-icon-purple"><i class="bi bi-image"></i></span>
+    <strong>{{ recent_images|length }}</strong>
+    <span class="kave-stat-label">Recent Images</span>
+    <small class="kave-muted">Shared activity moments</small>
+  </article>
+  <article class="kave-card kave-card-stat">
+    <span class="kave-stat-icon kave-stat-icon-navy"><i class="bi bi-bell"></i></span>
+    <strong>{{ reminders|length }}</strong>
+    <span class="kave-stat-label">Open Reminders</span>
+    <small class="kave-muted">{{ overdue_tasks|length }} tasks overdue</small>
+  </article>
+</section>
+
+<div class="kave-grid-2">
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-clock-history"></i> Today on the shared schedule</h2>
+      <a class="kave-link" href="{% url 'calendar' %}">Open calendar</a>
+    </header>
+    {% if today_events %}
+      <ul class="kave-event-list">
+        {% for event in today_events %}
+          <li class="kave-event-item {% if event.completed %}is-completed{% endif %}">
+            <span class="kave-event-time">{% firstof event.task.start_time event.task.due_time "—" %}</span>
+            <span class="kave-event-copy">
+              <strong>{{ event.task.title }}</strong>
+              <small class="kave-muted">{{ event.task.assigned_label }} · {{ event.task.priority_label }} priority</small>
+            </span>
+            <span class="kave-event-state">
+              {% if event.completed %}<i class="bi bi-check-circle-fill kave-state-complete"></i>{% else %}<i class="bi bi-circle kave-state-pending"></i>{% endif %}
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="kave-empty">No scheduled events today yet. Add one and keep momentum.</div>
+    {% endif %}
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-collection-play"></i> Recent activity images</h2>
+      <a class="kave-link" href="{% url 'gallery' %}">Open gallery</a>
+    </header>
+    <div class="kave-image-strip">
+      {% for image in recent_images %}
+        <a href="{% url 'image_detail' image.id %}"><img src="{{ image.thumbnail_url|default:image.image.url }}" alt="{{ image.caption }}" loading="lazy"></a>
+      {% empty %}
+        <div class="kave-empty">No activity photos yet. Upload your first moment.</div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<div class="kave-grid-3">
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-exclamation-triangle"></i> Overdue focus</h2></header>
+    {% for task in overdue_tasks %}
+      <a class="kave-reminder-item" href="{% url 'task_edit' task.id %}">
+        <span class="kave-priority-flag {{ task.priority }}"></span>
+        <span class="kave-event-copy"><strong>{{ task.title }}</strong><small class="kave-muted">{{ task.assigned_label }} · due {{ task.due_date }}</small></span>
+        <i class="bi bi-arrow-right"></i>
+      </a>
+    {% empty %}
+      <div class="kave-empty">Nothing overdue. Beautifully maintained.</div>
+    {% endfor %}
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-clock"></i> Upcoming schedules</h2></header>
+    {% for event in upcoming_events %}
+      <a class="kave-reminder-item" href="{% url 'agenda' %}?date={{ event.date|date:'Y-m-d' }}">
+        <span class="kave-event-time">{{ event.task.start_time|default:event.task.due_time|date:"H:i" }}</span>
+        <span class="kave-event-copy"><strong>{{ event.task.title }}</strong><small class="kave-muted">{{ event.date|date:"D, M j" }} · {{ event.task.assigned_label }}</small></span>
+        <i class="bi bi-arrow-right"></i>
+      </a>
+    {% empty %}
+      <div class="kave-empty">No upcoming events in the next week.</div>
+    {% endfor %}
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-rss"></i> Latest shared updates</h2></header>
+    <div class="kave-feed-preview">
+      {% for item in recent_feed %}
+        <div class="kave-feed-row">
+          <span class="kave-avatar kave-avatar-sm">{{ item.actor_initials }}</span>
+          <div>
+            <strong>{{ item.actor_name }}:</strong> {{ item.message }}
+            <small class="kave-muted">{{ item.created_at|timesince }}</small>
+          </div>
+        </div>
+      {% empty %}
+        <div class="kave-empty">Be the first shared update.</div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="kave-card kave-card-today-activities">
+  <header class="kave-card-header">
+    <h2><i class="bi bi-person-check"></i> Today's logged activities</h2>
+    <a class="kave-link" href="{% url 'activity_list' %}">View activity history</a>
+  </header>
+  {% if today_activities %}
+    <div class="kave-today-activity-grid">
+      {% for activity in today_activities %}
+        <article class="kave-activity-tile">
+          <span class="kave-stat-icon kave-stat-icon-pink"><i class="bi bi-activity"></i></span>
+          <strong>{{ activity.title }}</strong>
+          <small class="kave-muted">{{ activity.user.profile.name }} · {{ activity.category_label }}</small>
+          {% if activity.duration_minutes %}<small>{{ activity.duration_minutes }} minutes</small>{% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="kave-empty">No activity logged for today yet.</div>
+  {% endif %}
+</section>
+{% endblock %}

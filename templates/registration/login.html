@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Sign In · KAVE Things{% endblock %}
+{% block body_class %}kave-auth-body{% endblock %}
+{% block content %}
+<section class="kave-auth">
+  <div class="kave-auth-card">
+    <div class="kave-auth-hero">
+      <img class="kave-logo kave-logo-xl" src="{% static 'images/kave-logo.png' %}" alt="">
+      <h1>KAVE Things</h1>
+      <p>Organize your tasks. Track your days. Capture your moments.</p>
+      <ul class="kave-auth-points">
+        <li><i class="bi bi-list-task"></i> Shared task checklist</li>
+        <li><i class="bi bi-calendar3-week"></i> Recurring schedule</li>
+        <li><i class="bi bi-images"></i> Mobile activity gallery</li>
+      </ul>
+    </div>
+    <div class="kave-auth-form-wrap">
+      <h2>Welcome back</h2>
+      <p class="kave-muted">Sign in to your private KAVE workspace.</p>
+      <form method="post" class="kave-form" novalidate>
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <div class="kave-field">
+          {{ form.username.label_tag }}
+          {{ form.username }}
+          {% for error in form.username.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="kave-field">
+          {{ form.password.label_tag }}
+          {{ form.password }}
+          {% for error in form.password.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="kave-form-check">
+          {{ form.remember_me }}
+          {{ form.remember_me.label_tag }}
+        </div>
+        <button class="btn btn-kave btn-kave-block" type="submit">Sign In Securely</button>
+      </form>
+      <p class="kave-muted">No public registration. Only authorized KAVE members can sign in.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}

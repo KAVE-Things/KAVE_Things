@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Offline · KAVE Things{% endblock %}
+{% block content %}
+<section class="kave-offline">
+  <img class="kave-logo kave-logo-xl" src="{% static 'images/kave-logo.png' %}" alt="">
+  <h1>KAVE Things</h1>
+  <p>You are offline. We will reconnect automatically when your connection returns.</p>
+  <a class="btn btn-kave" href="{% url 'dashboard' %}">Back online</a>
+</section>
+{% endblock %}
