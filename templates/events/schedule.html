@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Schedule · KAVE Things{% endblock %}
+{% block nav_schedule %}active{% endblock %}
+{% block data_page %}schedule{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Your calendar</p>
+    <h1>Schedule</h1>
+    <p class="kave-muted">Personal events with repeats, reminders and automatic cancellation on delete.</p>
+  </div>
+  <a class="btn btn-kave" href="{% url 'event_create' %}"><i class="bi bi-calendar-plus"></i> Event</a>
+</section>
+
+<div class="kave-card kave-toolbar">
+  <a class="kave-icon-button" href="{% url 'schedule' %}?date={{ prev_month|date:'Y-m-d' }}" aria-label="Previous month"><i class="bi bi-chevron-left"></i></a>
+  <form method="get" class="kave-date-form">
+    <input type="date" class="form-control kave-input" name="date" value="{{ anchor|date:'Y-m-d' }}">
+    <button class="btn btn-kave-outline" type="submit">Go</button>
+  </form>
+  <h2>{{ anchor|date:"F Y" }}</h2>
+  <a class="kave-icon-button" href="{% url 'schedule' %}?date={{ next_month|date:'Y-m-d' }}" aria-label="Next month"><i class="bi bi-chevron-right"></i></a>
+  <a class="btn btn-kave-outline btn-sm" href="{% url 'schedule' %}?date={{ today|date:'Y-m-d' }}">Today</a>
+</div>
+
+<section class="kave-card">
+  <div class="kave-calendar-grid" role="grid">
+    {% for weekday in week_headers %}
+      <div class="kave-calendar-weekday"><span>{{ weekday }}</span></div>
+    {% endfor %}
+    {% for cell in weeks %}
+      <div class="kave-calendar-cell {% if cell.in_month %}in{% else %}out{% endif %}{% if cell.is_today %} selected{% endif %}">
+        <span class="kave-calendar-day">{{ cell.date|date:"j" }}</span>
+        <span class="kave-calendar-events">
+          {% for event in cell.events %}
+            <a class="kave-calendar-event" href="{% url 'event_edit' event.id %}" title="{{ event.title }}">{{ event.title }}</a>
+          {% endfor %}
+        </span>
+        {% if cell.is_today %}<span class="kave-today-dot" aria-label="Today"></span>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="kave-grid-2">
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-bell"></i> Upcoming reminders</h2>
+    </header>
+    {% for row in upcoming_reminders %}
+      <a class="kave-reminder-item" href="{% url 'event_edit' row.event.id %}">
+        <span class="kave-event-time">{{ row.reminder.reminder_at|date:"H:i" }}</span>
+        <span class="kave-event-copy">
+          <strong>{{ row.event.title }}</strong>
+          <small class="kave-muted">
+            {{ row.reminder.reminder_at|date:"D, M j · H:i" }}
+            {% if row.event.is_recurring %} · {{ row.event.repeat_label }}{% endif %}
+          </small>
+        </span>
+        <span class="kave-badge">{{ row.event.reminder_label }}</span>
+      </a>
+    {% empty %}
+      <div class="kave-empty">No upcoming reminders. Add an event with a reminder.</div>
+    {% endfor %}
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-calendar-check"></i> Today</h2>
+      <a class="kave-link" href="{% url 'event_create' %}?date={{ today|date:'Y-m-d' }}">Add event</a>
+    </header>
+    {% for item in today_events %}
+      <a class="kave-reminder-item" href="{% url 'event_edit' item.event.id %}">
+        <span class="kave-event-time">{{ item.event.start_time|date:"H:i"|default:"All" }}</span>
+        <span class="kave-event-copy">
+          <strong>{{ item.event.title }}</strong>
+          <small class="kave-muted">{{ item.event.time_range }}{% if item.event.description %} · {{ item.event.description|truncatechars:60 }}{% endif %}</small>
+        </span>
+      </a>
+    {% empty %}
+      <div class="kave-empty">Nothing scheduled for today.</div>
+    {% endfor %}
+  </section>
+</div>
+
+<div class="kave-grid-2">
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-arrow-right-circle"></i> Upcoming events</h2></header>
+    {% for event in upcoming_events %}
+      <a class="kave-reminder-item" href="{% url 'event_edit' event.id %}">
+        <span class="kave-event-time">{{ event.event_date|date:"M j" }}</span>
+        <span class="kave-event-copy">
+          <strong>{{ event.title }}</strong>
+          <small class="kave-muted">{{ event.time_range }} · {{ event.repeat_label }} · {{ event.reminder_label }}</small>
+        </span>
+        <i class="bi bi-arrow-right"></i>
+      </a>
+    {% empty %}
+      <div class="kave-empty">No upcoming events.</div>
+    {% endfor %}
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-clock-history"></i> Past events</h2></header>
+    {% for event in past_events %}
+      <a class="kave-reminder-item" href="{% url 'event_edit' event.id %}">
+        <span class="kave-event-time">{{ event.event_date|date:"M j" }}</span>
+        <span class="kave-event-copy">
+          <strong>{{ event.title }}</strong>
+          <small class="kave-muted">{{ event.event_date|date:"D, M j, Y" }} · {{ event.time_range }}</small>
+        </span>
+        <i class="bi bi-arrow-right"></i>
+      </a>
+    {% empty %}
+      <div class="kave-empty">No past events yet.</div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

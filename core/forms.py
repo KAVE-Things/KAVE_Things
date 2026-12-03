@@ -8,9 +8,13 @@ from PIL import Image, UnidentifiedImageError
 from .models import (
     ActivityImage,
     DailyActivity,
+    ScheduleEvent,
     Task,
+    Todo,
     UserProfile,
+    Work,
     WEEKDAY_CHOICES,
+    WORK_REMINDER_OFFSETS,
 )
 from .validators import validate_upload_size
 
@@ -277,3 +281,163 @@ class ProfileForm(StyledFormMixin, forms.ModelForm):
             profile.user.save(update_fields=["email"])
             profile.save()
         return profile
+
+
+# ---------------------------------------------------------------------------
+# Todo Lists module
+# ---------------------------------------------------------------------------
+class TodoForm(StyledFormMixin, forms.ModelForm):
+    class Meta:
+        model = Todo
+        fields = ["title", "description", "todo_type", "due_date", "priority"]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "What needs doing?"}),
+            "description": forms.Textarea(attrs={"placeholder": "Optional details…", "rows": 3}),
+            "due_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["due_date"].required = False
+        self._style_fields()
+
+
+# ---------------------------------------------------------------------------
+# My Works module
+# ---------------------------------------------------------------------------
+class WorkForm(StyledFormMixin, forms.ModelForm):
+    reminder_offsets = forms.MultipleChoiceField(
+        choices=WORK_REMINDER_OFFSETS,
+        required=False,
+        label="Remind me",
+        help_text="Choose when to be reminded before the deadline. Reminders continue until the work is completed or the deadline passes.",
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    class Meta:
+        model = Work
+        fields = [
+            "title",
+            "description",
+            "start_date",
+            "due_date",
+            "due_time",
+            "priority",
+            "status",
+            "progress_percentage",
+            "reminder_offsets",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "e.g. Complete Project Documentation"}),
+            "description": forms.Textarea(attrs={"placeholder": "Notes, links or next steps…", "rows": 3}),
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "due_date": forms.DateInput(attrs={"type": "date"}),
+            "due_time": forms.TimeInput(attrs={"type": "time"}),
+            "progress_percentage": forms.NumberInput(attrs={"min": "0", "max": "100", "step": "5"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["due_date"].required = False
+        self.fields["due_time"].required = False
+        self.fields["progress_percentage"].initial = self.instance.progress_percentage or 0
+        if self.instance and self.instance.pk:
+            self.initial["reminder_offsets"] = self.instance.offset_list
+        else:
+            self.initial.setdefault("reminder_offsets", ["1d", "6h", "1h", "30m", "10m", "due"])
+        self._style_fields()
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("due_time") and not cleaned.get("due_date"):
+            self.add_error("due_date", "Choose a deadline date when setting a time.")
+        progress = cleaned.get("progress_percentage")
+        if progress is not None and progress > 100:
+            self.add_error("progress_percentage", "Progress must be between 0 and 100.")
+        status = cleaned.get("status")
+        if status == "completed":
+            cleaned["progress_percentage"] = 100
+        return cleaned
+
+    def save(self, commit=True):
+        work = super().save(commit=False)
+        offsets = self.cleaned_data.get("reminder_offsets") or []
+        # Preserve the canonical order used by the model.
+        work.reminder_offsets = ",".join(
+            code for code, _label in WORK_REMINDER_OFFSETS if code in offsets
+        )
+        if commit:
+            work.save()
+            work.sync_reminders()
+        return work
+
+
+# ---------------------------------------------------------------------------
+# Schedule module
+# ---------------------------------------------------------------------------
+class ScheduleEventForm(StyledFormMixin, forms.ModelForm):
+    class Meta:
+        model = ScheduleEvent
+        fields = [
+            "title",
+            "description",
+            "event_date",
+            "start_time",
+            "end_time",
+            "reminder_at",
+            "reminder_minutes_before",
+            "repeat_type",
+            "repeat_interval",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "e.g. Team sync"}),
+            "description": forms.Textarea(attrs={"placeholder": "Location, agenda or notes…", "rows": 3}),
+            "event_date": forms.DateInput(attrs={"type": "date"}),
+            "start_time": forms.TimeInput(attrs={"type": "time", "step": "300"}),
+            "end_time": forms.TimeInput(attrs={"type": "time", "step": "300"}),
+            "reminder_at": forms.DateTimeInput(
+                attrs={"type": "datetime-local"},
+                format="%Y-%m-%dT%H:%M",
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["reminder_at"].required = False
+        self.fields["reminder_at"].input_formats = [
+            "%Y-%m-%dT%H:%M",
+            "%Y-%m-%d %H:%M",
+            "%Y-%m-%d %H:%M:%S",
+        ]
+        self.fields["reminder_minutes_before"].required = False
+        self.fields["reminder_minutes_before"].empty_label = "No relative reminder"
+        self.fields["start_time"].required = False
+        self.fields["end_time"].required = False
+        self.fields["repeat_interval"].initial = self.instance.repeat_interval or 1
+        if self.instance and self.instance.pk and self.instance.reminder_at:
+            local = timezone.localtime(self.instance.reminder_at)
+            self.initial["reminder_at"] = local.strftime("%Y-%m-%dT%H:%M")
+        self._style_fields()
+
+    def clean(self):
+        cleaned = super().clean()
+        start = cleaned.get("start_time")
+        end = cleaned.get("end_time")
+        if start and end and end <= start:
+            self.add_error("end_time", "End time must be after the start time.")
+        if cleaned.get("repeat_type") != "custom":
+            cleaned["repeat_interval"] = 1
+        return cleaned
+
+    def clean_reminder_at(self):
+        value = self.cleaned_data.get("reminder_at")
+        if value and timezone.is_naive(value):
+            return timezone.make_aware(value)
+        return value
+
+    def save(self, commit=True):
+        event = super().save(commit=False)
+        if commit:
+            event.save()
+            event.sync_reminders()
+        return event

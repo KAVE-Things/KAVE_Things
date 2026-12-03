@@ -10,7 +10,8 @@
     <p class="kave-hero-date" id="kaveDashboardDate">{{ today|date:"l, F j, Y" }}</p>
     <p class="kave-hero-time">The day is yours — capture progress, share moments, keep focus.</p>
     <div class="kave-hero-actions">
-      <a class="btn btn-kave btn-kave-lg" href="{% url 'task_create' %}"><i class="bi bi-plus-lg"></i> Add Task</a>
+      <a class="btn btn-kave btn-kave-lg" href="{% url 'todo_create' %}"><i class="bi bi-plus-lg"></i> Add Todo</a>
+      <a class="btn btn-kave-outline btn-kave-lg" href="{% url 'work_create' %}"><i class="bi bi-kanban"></i> Add Work</a>
       <a class="btn btn-kave-outline btn-kave-lg" href="{% url 'activity_create' %}"><i class="bi bi-pencil-square"></i> Log Activity</a>
     </div>
   </div>
@@ -24,30 +25,109 @@
 
 <section class="kave-stat-grid" aria-label="Dashboard statistics">
   <article class="kave-card kave-card-stat">
-    <span class="kave-stat-icon"><i class="bi bi-list-task"></i></span>
-    <strong>{{ total_tasks }}</strong>
-    <span class="kave-stat-label">Total Tasks</span>
-    <small class="kave-muted">{{ pending_count }} pending · {{ completed_count }} completed</small>
+    <span class="kave-stat-icon"><i class="bi bi-check2-square"></i></span>
+    <strong>{{ todo_today_count }}</strong>
+    <span class="kave-stat-label">Today's Todos</span>
+    <small class="kave-muted">Due today, still pending</small>
   </article>
   <article class="kave-card kave-card-stat">
-    <span class="kave-stat-icon kave-stat-icon-pink"><i class="bi bi-calendar3-week"></i></span>
-    <strong>{{ today_activity_count }}</strong>
-    <span class="kave-stat-label">Today's Activities</span>
-    <small class="kave-muted">Logged by both KAVE members</small>
+    <span class="kave-stat-icon kave-stat-icon-pink"><i class="bi bi-people"></i></span>
+    <strong>{{ shared_todo_count }}</strong>
+    <span class="kave-stat-label">Shared Todos</span>
+    <small class="kave-muted">Visible to both members</small>
   </article>
   <article class="kave-card kave-card-stat">
-    <span class="kave-stat-icon kave-stat-icon-purple"><i class="bi bi-image"></i></span>
-    <strong>{{ recent_images|length }}</strong>
-    <span class="kave-stat-label">Recent Images</span>
-    <small class="kave-muted">Shared activity moments</small>
+    <span class="kave-stat-icon kave-stat-icon-purple"><i class="bi bi-kanban"></i></span>
+    <strong>{{ works_pending }}</strong>
+    <span class="kave-stat-label">Pending Works</span>
+    <small class="kave-muted">{{ works_completed }} completed</small>
   </article>
   <article class="kave-card kave-card-stat">
     <span class="kave-stat-icon kave-stat-icon-navy"><i class="bi bi-bell"></i></span>
-    <strong>{{ reminders|length }}</strong>
-    <span class="kave-stat-label">Open Reminders</span>
-    <small class="kave-muted">{{ overdue_tasks|length }} tasks overdue</small>
+    <strong>{{ upcoming_reminders|length }}</strong>
+    <span class="kave-stat-label">Upcoming Reminders</span>
+    <small class="kave-muted">{{ overdue_works|length }} works overdue</small>
   </article>
 </section>
+
+<div class="kave-grid-2">
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-alarm"></i> Upcoming reminders</h2>
+      <a class="kave-link" href="{% url 'notifications' %}">All notifications</a>
+    </header>
+    {% for reminder in upcoming_reminders %}
+      <a class="kave-reminder-item" href="{{ reminder.url }}">
+        <span class="kave-event-time">{{ reminder.when|date:"H:i" }}</span>
+        <span class="kave-event-copy">
+          <strong>{{ reminder.title }}</strong>
+          <small class="kave-muted">{{ reminder.when|date:"D, M j · H:i" }} · {{ reminder.label }}</small>
+        </span>
+        <i class="bi bi-arrow-right"></i>
+      </a>
+    {% empty %}
+      <div class="kave-empty">No upcoming reminders. You're all caught up.</div>
+    {% endfor %}
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-calendar-event"></i> Today's schedule</h2>
+      <a class="kave-link" href="{% url 'schedule' %}">Open schedule</a>
+    </header>
+    {% for event in schedule_today %}
+      <a class="kave-reminder-item" href="{% url 'event_edit' event.id %}">
+        <span class="kave-event-time">{{ event.start_time|date:"H:i"|default:"—" }}</span>
+        <span class="kave-event-copy">
+          <strong>{{ event.title }}</strong>
+          <small class="kave-muted">{{ event.time_range }}{% if event.is_recurring %} · {{ event.repeat_label }}{% endif %}</small>
+        </span>
+        <i class="bi bi-arrow-right"></i>
+      </a>
+    {% empty %}
+      <div class="kave-empty">No events on your schedule today.</div>
+    {% endfor %}
+  </section>
+</div>
+
+<div class="kave-grid-2">
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-clock"></i> Upcoming deadlines</h2>
+      <a class="kave-link" href="{% url 'work_list' %}">My Works</a>
+    </header>
+    {% for work in upcoming_deadlines %}
+      <a class="kave-reminder-item" href="{% url 'work_edit' work.id %}">
+        <span class="kave-priority-flag {{ work.priority }}"></span>
+        <span class="kave-event-copy">
+          <strong>{{ work.title }}</strong>
+          <small class="kave-muted">{{ work.due_label }} · {{ work.status_label }} · {{ work.progress_percentage }}%</small>
+        </span>
+        <span class="kave-tag kave-tag-{{ work.priority }}">{{ work.priority_label }}</span>
+      </a>
+    {% empty %}
+      <div class="kave-empty">No deadlines coming up.</div>
+    {% endfor %}
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-exclamation-triangle"></i> Overdue works</h2>
+    </header>
+    {% for work in overdue_works %}
+      <a class="kave-reminder-item" href="{% url 'work_edit' work.id %}">
+        <span class="kave-priority-flag {{ work.priority }}"></span>
+        <span class="kave-event-copy">
+          <strong>{{ work.title }}</strong>
+          <small class="kave-muted">Due {{ work.due_label }} · {{ work.progress_percentage }}% done</small>
+        </span>
+        <span class="kave-tag kave-tag-critical">Overdue</span>
+      </a>
+    {% empty %}
+      <div class="kave-empty">Nothing overdue. Beautifully maintained.</div>
+    {% endfor %}
+  </section>
+</div>
 
 <div class="kave-grid-2">
   <section class="kave-card">

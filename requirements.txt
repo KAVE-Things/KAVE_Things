@@ -3,3 +3,5 @@ Pillow>=10.0
 whitenoise>=6.0
 python-dotenv>=1.0
 gunicorn>=21.2
+pywebpush>=1.14
+py_vapid>=1.9

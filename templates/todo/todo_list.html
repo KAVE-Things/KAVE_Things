@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Todo Lists · KAVE Things{% endblock %}
+{% block nav_todo %}active{% endblock %}
+{% block data_page %}todo{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Your checklist</p>
+    <h1>Todo Lists</h1>
+    <p class="kave-muted">Keep personal items private and share the ones that matter with both members.</p>
+  </div>
+  <a class="btn btn-kave" href="{% url 'todo_create' %}"><i class="bi bi-plus-lg"></i> Todo</a>
+</section>
+
+<section class="kave-card kave-progress-card">
+  <div class="kave-progress-copy">
+    <strong>{{ stats.progress }}%</strong>
+    <span>overall completion</span>
+  </div>
+  <div class="kave-progress-bar-wrap"><div class="progress kave-progress"><div class="progress-bar kave-progress-bar" style="width: {{ stats.progress }}%"></div></div></div>
+  <div class="kave-progress-numbers"><small>{{ stats.completed_total }} completed</small><small>{{ stats.pending_total }} pending</small></div>
+</section>
+
+<nav class="kave-segmented kave-segmented-3" role="tablist" aria-label="Todo views">
+  <a class="kave-segmented-link {% if tab == 'my' %}active{% endif %}" href="{% url 'todo_list' %}?tab=my">
+    <i class="bi bi-person"></i> My Todo <span class="kave-tab-count">{{ stats.my_pending }}</span>
+  </a>
+  <a class="kave-segmented-link {% if tab == 'shared' %}active{% endif %}" href="{% url 'todo_list' %}?tab=shared">
+    <i class="bi bi-people"></i> Shared Todo <span class="kave-tab-count">{{ stats.shared_pending }}</span>
+  </a>
+  <a class="kave-segmented-link {% if tab == 'completed' %}active{% endif %}" href="{% url 'todo_list' %}?tab=completed">
+    <i class="bi bi-check2-all"></i> Completed <span class="kave-tab-count">{{ stats.completed_total }}</span>
+  </a>
+</nav>
+
+<form class="kave-filter-bar" method="get" action="{% url 'todo_list' %}">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input class="form-control kave-input" type="search" name="q" value="{{ q }}" placeholder="Search todos…" aria-label="Search todos">
+  <button class="btn btn-kave-outline" type="submit"><i class="bi bi-search"></i> Filter</button>
+  {% if q %}<a class="btn btn-kave-ghost" href="{% url 'todo_list' %}?tab={{ tab }}"><i class="bi bi-x-circle"></i> Clear</a>{% endif %}
+</form>
+
+<h2 class="kave-list-heading">{{ heading }} · {{ todos|length }}</h2>
+
+<section class="kave-task-list">
+  {% for todo in todos %}
+    <article class="kave-task-card {% if todo.is_completed %}is-completed{% endif %}">
+      <form method="post" action="{% url 'todo_toggle' todo.id %}" class="kave-task-check">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}?tab={{ tab }}">
+        <button type="submit" class="kave-task-check-button" data-todo-toggle data-todo-id="{{ todo.id }}">
+          <span class="kave-task-checkbox">
+            {% if todo.is_completed %}<i class="bi bi-check2-circle-fill"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}
+          </span>
+        </button>
+      </form>
+      <div class="kave-task-main">
+        <div class="kave-task-title-row">
+          <h3 class="kave-task-title">{{ todo.title }}</h3>
+          <span class="kave-tag kave-tag-{{ todo.priority }}">{{ todo.priority_label }}</span>
+        </div>
+        {% if todo.description %}<p class="kave-task-description">{{ todo.description }}</p>{% endif %}
+        <div class="kave-task-meta">
+          <span class="kave-chip {% if todo.is_shared %}kave-chip-pink{% endif %}">
+            <i class="bi {% if todo.is_shared %}bi-people{% else %}bi-person{% endif %}"></i>
+            {% if todo.is_shared %}Shared{% else %}Individual{% endif %}
+          </span>
+          <span class="kave-chip"><i class="bi bi-calendar-plus"></i> Added {{ todo.created_at|date:"M j, Y" }}</span>
+          {% if todo.due_date %}
+            <span class="kave-chip {% if todo.is_overdue %}kave-chip-danger{% endif %}">
+              <i class="bi bi-calendar-event"></i> Due {{ todo.due_date|date:"M j, Y" }}
+            </span>
+          {% endif %}
+          {% if todo.is_completed %}
+            <span class="kave-chip"><i class="bi bi-check2-circle"></i>
+              Done by {{ todo.completed_by.profile.name|default:todo.completed_by.username }}{% if todo.completed_at %} · {{ todo.completed_at|date:"M j, H:i" }}{% endif %}
+            </span>
+          {% else %}
+            <span class="kave-chip"><i class="bi bi-person"></i> {{ todo.user.profile.name|default:todo.user.username }}</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="kave-task-actions">
+        {% if todo.user_id == user.id %}
+          <a class="btn btn-kave-outline btn-sm" href="{% url 'todo_edit' todo.id %}"><i class="bi bi-pencil"></i> Edit</a>
+          <form method="post" action="{% url 'todo_delete' todo.id %}" data-confirm="Delete this todo?">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}?tab={{ tab }}">
+            <button class="btn btn-kave-ghost-danger btn-sm" type="submit"><i class="bi bi-trash3"></i> Delete</button>
+          </form>
+        {% endif %}
+      </div>
+    </article>
+  {% empty %}
+    <div class="kave-empty">
+      {% if tab == 'completed' %}No completed todos yet. Tick one off to see it here.
+      {% elif tab == 'shared' %}No shared todos. Create one and choose “Shared” so both members can see it.
+      {% else %}Nothing on your list yet. Add your first todo.{% endif %}
+    </div>
+  {% endfor %}
+</section>
+{% endblock %}

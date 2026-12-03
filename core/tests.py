@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta
+import json
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -8,7 +9,21 @@ from django.utils import timezone
 from PIL import Image
 from io import BytesIO
 
-from core.models import ActivityFeed, ActivityImage, DailyActivity, Notification, Task, TaskOccurrenceCompletion, UserProfile
+from core.models import (
+    ActivityFeed,
+    ActivityImage,
+    DailyActivity,
+    Notification,
+    PushSubscription,
+    ScheduleEvent,
+    ScheduleReminder,
+    Task,
+    TaskOccurrenceCompletion,
+    Todo,
+    UserProfile,
+    Work,
+    WorkReminder,
+)
 
 
 def make_image_bytes(format="PNG"):
@@ -323,6 +338,13 @@ class PageSmokeTests(TestCase):
         "calendar",
         "agenda",
         "schedule_create",
+        "todo_list",
+        "todo_create",
+        "work_list",
+        "work_create",
+        "schedule",
+        "event_create",
+        "settings",
         "notifications",
         "profile",
     ]
@@ -350,3 +372,413 @@ class PageSmokeTests(TestCase):
         for name in ("login", "offline", "service_worker"):
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+
+class TodoTests(TestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user("kave1", "kave1@example.com", "KaveThings#2026", is_staff=True)
+        self.user2 = User.objects.create_user("kave2", "kave2@example.com", "KaveThings#2027")
+
+    def login(self, username="kave1", password="KaveThings#2026"):
+        self.client.force_login(User.objects.get(username=username))
+
+    def test_individual_todo_is_private_to_creator(self):
+        self.login()
+        response = self.client.post(
+            reverse("todo_create"),
+            {"title": "Secret plan", "todo_type": "individual", "priority": "high"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.login("kave2", "KaveThings#2027")
+        page = self.client.get(reverse("todo_list"))
+        self.assertNotContains(page, "Secret plan")
+
+    def test_shared_todo_visible_and_completable_by_both(self):
+        self.login()
+        self.client.post(
+            reverse("todo_create"),
+            {"title": "Buy groceries", "todo_type": "shared", "priority": "medium"},
+        )
+        todo = Todo.objects.get(title="Buy groceries")
+
+        # The other member sees the shared todo and can complete it.
+        self.login("kave2", "KaveThings#2027")
+        page = self.client.get(reverse("todo_list") + "?tab=shared")
+        self.assertContains(page, "Buy groceries")
+        response = self.client.post(
+            reverse("todo_toggle", args=[todo.pk]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["completed"])
+        todo.refresh_from_db()
+        self.assertTrue(todo.is_completed)
+        self.assertEqual(todo.completed_by, self.user2)
+
+        # Creator sees it under Completed with the completer recorded.
+        self.login()
+        completed_page = self.client.get(reverse("todo_list") + "?tab=completed")
+        self.assertContains(completed_page, "Buy groceries")
+        self.assertContains(completed_page, "kave2")
+
+    def test_toggle_returns_stats_and_reopens(self):
+        self.login()
+        self.client.post(
+            reverse("todo_create"),
+            {"title": "Stretch", "todo_type": "individual", "priority": "low"},
+        )
+        todo = Todo.objects.get(title="Stretch")
+        response = self.client.post(
+            reverse("todo_toggle", args=[todo.pk]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        data = response.json()
+        self.assertTrue(data["completed"])
+        self.assertEqual(data["stats"]["completed_total"], 1)
+        response = self.client.post(
+            reverse("todo_toggle", args=[todo.pk]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertFalse(response.json()["completed"])
+        todo.refresh_from_db()
+        self.assertFalse(todo.is_completed)
+
+    def test_only_creator_can_delete_and_others_cannot_toggle_private(self):
+        self.login()
+        self.client.post(
+            reverse("todo_create"),
+            {"title": "Mine only", "todo_type": "individual", "priority": "medium"},
+        )
+        todo = Todo.objects.get(title="Mine only")
+
+        self.login("kave2", "KaveThings#2027")
+        response = self.client.post(
+            reverse("todo_toggle", args=[todo.pk]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.client.post(reverse("todo_delete", args=[todo.pk]))
+        self.assertTrue(Todo.objects.filter(pk=todo.pk).exists())
+
+        self.login()
+        self.client.post(reverse("todo_delete", args=[todo.pk]))
+        self.assertFalse(Todo.objects.filter(pk=todo.pk).exists())
+
+
+class WorkTests(TestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user("kave1", "kave1@example.com", "KaveThings#2026", is_staff=True)
+        self.user2 = User.objects.create_user("kave2", "kave2@example.com", "KaveThings#2027")
+
+    def login(self, username="kave1"):
+        self.client.force_login(User.objects.get(username=username))
+
+    def _create_work(self, **overrides):
+        defaults = {
+            "title": "Ship report",
+            "description": "Quarterly numbers",
+            "start_date": timezone.localdate().isoformat(),
+            "due_date": (timezone.localdate() + timedelta(days=3)).isoformat(),
+            "due_time": "17:00",
+            "priority": "high",
+            "status": "in_progress",
+            "progress_percentage": "40",
+            "reminder_offsets": ["1d", "6h", "1h"],
+        }
+        defaults.update(overrides)
+        return self.client.post(reverse("work_create"), defaults)
+
+    def test_create_work_syncs_future_reminders(self):
+        self.login()
+        response = self._create_work()
+        self.assertRedirects(response, reverse("work_list"))
+        work = Work.objects.get(title="Ship report")
+        self.assertEqual(work.offset_list, ["1d", "6h", "1h"])
+        reminders = work.reminders.all()
+        self.assertEqual(reminders.count(), 3)
+        self.assertTrue(all(r.reminder_at > timezone.now() for r in reminders))
+        self.assertTrue(all(r.is_active and not r.is_sent for r in reminders))
+
+    def test_work_is_private_to_owner(self):
+        self.login()
+        self._create_work()
+        self.login("kave2")
+        page = self.client.get(reverse("work_list"))
+        self.assertNotContains(page, "Ship report")
+        work = Work.objects.get(title="Ship report")
+        self.assertEqual(self.client.get(reverse("work_edit", args=[work.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("work_status", args=[work.pk]), {"status": "completed"}).status_code, 404)
+
+    def test_status_and_priority_filters(self):
+        self.login()
+        self._create_work(title="Alpha task", priority="low", status="not_started")
+        self._create_work(title="Beta task", priority="critical", status="completed", progress_percentage="100")
+        page = self.client.get(reverse("work_list") + "?status=completed")
+        titles = [work.title for work in page.context["works"]]
+        self.assertIn("Beta task", titles)
+        self.assertNotIn("Alpha task", titles)
+        page = self.client.get(reverse("work_list") + "?priority=low")
+        titles = [work.title for work in page.context["works"]]
+        self.assertIn("Alpha task", titles)
+        self.assertNotIn("Beta task", titles)
+
+    def test_completing_work_cancels_reminders(self):
+        self.login()
+        self._create_work()
+        work = Work.objects.get(title="Ship report")
+        response = self.client.post(
+            reverse("work_status", args=[work.pk]),
+            {"status": "completed"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        work.refresh_from_db()
+        self.assertEqual(work.progress_percentage, 100)
+        self.assertTrue(all(not r.is_active for r in work.reminders.all()))
+
+    def test_delete_work_cascades_reminders(self):
+        self.login()
+        self._create_work()
+        work = Work.objects.get(title="Ship report")
+        self.client.post(reverse("work_delete", args=[work.pk]))
+        self.assertFalse(Work.objects.filter(pk=work.pk).exists())
+        self.assertFalse(WorkReminder.objects.filter(work=work).exists())
+
+
+class ScheduleModuleTests(TestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user("kave1", "kave1@example.com", "KaveThings#2026", is_staff=True)
+        self.user2 = User.objects.create_user("kave2", "kave2@example.com", "KaveThings#2027")
+
+    def login(self, username="kave1"):
+        self.client.force_login(User.objects.get(username=username))
+
+    def _create_event(self, **overrides):
+        defaults = {
+            "title": "Dentist appointment",
+            "description": "Bring insurance card",
+            "event_date": (timezone.localdate() + timedelta(days=2)).isoformat(),
+            "start_time": "10:30",
+            "end_time": "11:15",
+            "reminder_minutes_before": "30",
+            "repeat_type": "none",
+            "repeat_interval": "1",
+        }
+        defaults.update(overrides)
+        return self.client.post(reverse("event_create"), defaults)
+
+    def test_event_page_and_create_with_reminder(self):
+        self.login()
+        response = self._create_event()
+        self.assertEqual(response.status_code, 302)
+        event = ScheduleEvent.objects.get(title="Dentist appointment")
+        reminder = event.reminders.first()
+        self.assertIsNotNone(reminder)
+        self.assertTrue(reminder.is_active)
+        self.assertEqual(reminder.dedupe_key, f"sr:{event.pk}:{event.event_date.isoformat()}")
+        page = self.client.get(reverse("schedule"))
+        self.assertContains(page, "Dentist appointment")
+
+    def test_recurring_event_materialises_multiple_reminders(self):
+        self.login()
+        self._create_event(
+            title="Daily standup",
+            event_date=timezone.localdate().isoformat(),
+            start_time="09:00",
+            end_time="09:15",
+            reminder_minutes_before="10",
+            repeat_type="daily",
+        )
+        event = ScheduleEvent.objects.get(title="Daily standup")
+        self.assertGreaterEqual(event.reminders.count(), 5)
+
+    def test_delete_event_cascades_reminders(self):
+        self.login()
+        self._create_event()
+        event = ScheduleEvent.objects.get(title="Dentist appointment")
+        response = self.client.post(reverse("event_delete", args=[event.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(ScheduleEvent.objects.filter(pk=event.pk).exists())
+        self.assertFalse(ScheduleReminder.objects.filter(event=event).exists())
+
+    def test_events_are_private_to_owner(self):
+        self.login()
+        self._create_event()
+        self.login("kave2")
+        page = self.client.get(reverse("schedule"))
+        self.assertNotContains(page, "Dentist appointment")
+        event = ScheduleEvent.objects.get(title="Dentist appointment")
+        self.assertEqual(self.client.get(reverse("event_edit", args=[event.pk])).status_code, 404)
+
+
+class ModuleReminderTests(TestCase):
+    """Work/Schedule reminder delivery, snoozing, cancellation and dedupe."""
+
+    def setUp(self):
+        self.user1 = User.objects.create_user("kave1", "kave1@example.com", "KaveThings#2026", is_staff=True)
+        self.user2 = User.objects.create_user("kave2", "kave2@example.com", "KaveThings#2027")
+        from django.core.management import call_command
+
+        self.call_command = call_command
+        self.work = Work.objects.create(
+            user=self.user1,
+            title="Submit thesis draft",
+            start_date=timezone.localdate(),
+            due_date=timezone.localdate() + timedelta(days=1),
+            due_time=(timezone.localtime() + timedelta(hours=2)).time(),
+            priority="critical",
+            status="in_progress",
+            reminder_offsets="1h,30m,due",
+        )
+        self.work.sync_reminders()
+
+    def test_due_work_reminder_creates_notification_once(self):
+        reminder = self.work.reminders.filter(reminder_type="1h").first()
+        self.assertIsNotNone(reminder)
+        # Pretend the reminder time has arrived.
+        WorkReminder.objects.filter(pk=reminder.pk).update(reminder_at=timezone.now() - timedelta(minutes=1))
+
+        self.call_command("send_reminders")
+        notification = Notification.objects.filter(reminder_ref=f"wr:{reminder.pk}").first()
+        self.assertIsNotNone(notification)
+        self.assertEqual(notification.user, self.user1)
+        self.assertEqual(notification.notification_type, "work")
+        self.assertEqual(notification.kind, "reminder")
+        self.assertEqual(notification.delivery_status, "in_app")  # no VAPID keys locally
+        reminder.refresh_from_db()
+        self.assertTrue(reminder.is_sent)
+
+        # Running again must not duplicate (dedupe + is_sent).
+        self.call_command("send_reminders")
+        self.assertEqual(Notification.objects.filter(reminder_ref=f"wr:{reminder.pk}").count(), 1)
+
+    def test_completed_work_cancels_pending_reminders(self):
+        self.work.status = "completed"
+        self.work.save()
+        self.work.cancel_reminders()
+        WorkReminder.objects.filter(work=self.work).update(reminder_at=timezone.now() - timedelta(minutes=1))
+        self.call_command("send_reminders")
+        self.assertFalse(
+            Notification.objects.filter(
+                reminder_ref__in=[f"wr:{r.pk}" for r in self.work.reminders.all()]
+            ).exists()
+        )
+
+    def test_snooze_creates_fresh_notification_later(self):
+        reminder = self.work.reminders.filter(reminder_type="1h").first()
+        WorkReminder.objects.filter(pk=reminder.pk).update(reminder_at=timezone.now() - timedelta(minutes=1))
+        self.call_command("send_reminders")
+        notification = Notification.objects.filter(reminder_ref=f"wr:{reminder.pk}").first()
+        self.assertIsNotNone(notification)
+
+        # Owner snoozes it by 10 minutes.
+        self.client.force_login(self.user1)
+        response = self.client.post(
+            reverse("notification_snooze", args=[notification.pk]),
+            {"minutes": 10},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        reminder.refresh_from_db()
+        self.assertFalse(reminder.is_sent)
+        self.assertTrue(reminder.is_active)
+        self.assertEqual(reminder.snooze_count, 1)
+        notification.refresh_from_db()
+        self.assertTrue(notification.is_dismissed)
+
+        # When the snoozed time arrives, a *fresh* notification is created.
+        WorkReminder.objects.filter(pk=reminder.pk).update(reminder_at=timezone.now() - timedelta(minutes=1))
+        self.call_command("send_reminders")
+        self.assertEqual(Notification.objects.filter(reminder_ref=f"wr:{reminder.pk}", is_dismissed=False).count(), 1)
+
+    def test_snooze_is_owner_only(self):
+        reminder = self.work.reminders.filter(reminder_type="1h").first()
+        WorkReminder.objects.filter(pk=reminder.pk).update(reminder_at=timezone.now() - timedelta(minutes=1))
+        self.call_command("send_reminders")
+        notification = Notification.objects.filter(reminder_ref=f"wr:{reminder.pk}").first()
+        self.client.force_login(self.user2)
+        response = self.client.post(
+            reverse("notification_snooze", args=[notification.pk]),
+            {"minutes": 10},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_event_reminder_and_overdue_work_notifications(self):
+        event = ScheduleEvent.objects.create(
+            user=self.user1,
+            title="Conference call",
+            event_date=timezone.localdate(),
+            start_time=(timezone.localtime() + timedelta(hours=3)).time(),
+        )
+        ScheduleReminder.objects.create(
+            event=event,
+            occurrence_date=timezone.localdate(),
+            reminder_at=timezone.now() - timedelta(minutes=2),
+            dedupe_key=f"sr:{event.pk}:{timezone.localdate().isoformat()}",
+        )
+        overdue_work = Work.objects.create(
+            user=self.user1,
+            title="Old draft",
+            start_date=timezone.localdate() - timedelta(days=5),
+            due_date=timezone.localdate() - timedelta(days=1),
+            priority="high",
+            status="in_progress",
+            reminder_offsets="",
+        )
+        self.call_command("send_reminders")
+
+        event_reminder = ScheduleReminder.objects.filter(event=event).first()
+        event_notification = Notification.objects.filter(
+            reminder_ref=f"sr:{event_reminder.pk}"
+        ).first()
+        self.assertIsNotNone(event_notification)
+        self.assertEqual(event_notification.notification_type, "schedule")
+
+        overdue = Notification.objects.filter(
+            dedupe_key=f"work-overdue:{overdue_work.pk}"
+        ).first()
+        self.assertIsNotNone(overdue)
+        self.assertEqual(overdue.kind, "overdue")
+        self.assertEqual(overdue.notification_type, "work")
+
+        # Idempotent on the next run.
+        self.call_command("send_reminders")
+        self.assertEqual(
+            Notification.objects.filter(dedupe_key=f"work-overdue:{overdue_work.pk}").count(), 1
+        )
+
+    def test_push_subscribe_requires_vapid_keys(self):
+        self.client.force_login(self.user1)
+        payload = {
+            "endpoint": "https://push.example.com/abc",
+            "keys": {"p256dh": "pub", "auth": "aut"},
+        }
+        response = self.client.post(
+            reverse("push_subscribe"),
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        # VAPID keys are not configured in the test environment.
+        self.assertEqual(response.status_code, 501)
+        self.assertFalse(PushSubscription.objects.exists())
+
+    def test_notification_poll_returns_new_rows(self):
+        Notification.objects.create(
+            user=self.user1,
+            kind="reminder",
+            notification_type="work",
+            title="Work reminder",
+            message="Due soon",
+            dedupe_key="poll-test-1",
+        )
+        self.client.force_login(self.user1)
+        response = self.client.get(reverse("notification_poll"), {"since": "0"})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(len(data["notifications"]), 1)
+        self.assertEqual(data["notifications"][0]["type"], "work")

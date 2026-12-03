@@ -182,6 +182,15 @@ if not DEBUG:
 # ---------------------------------------------------------------------------
 REMINDER_LOOKBACK_HOURS = int(os.environ.get("KAVE_REMINDER_LOOKBACK_HOURS", "24"))
 
+# ---------------------------------------------------------------------------
+# Web Push (VAPID) – generate a pair with `manage.py generate_vapid_keys`
+# ---------------------------------------------------------------------------
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_CLAIM_EMAIL = os.environ.get("VAPID_CLAIM_EMAIL", "admin@kave.local")
+# Seconds before/after the scheduled time a reminder may still be delivered.
+REMINDER_SEND_WINDOW = int(os.environ.get("KAVE_REMINDER_SEND_WINDOW", "300"))
+
 MESSAGE_STORAGE = "django.contrib.messages.storage.session.SessionStorage"
 
 LOGGING = {

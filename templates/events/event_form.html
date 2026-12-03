@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{% if event %}Edit Event ·{% else %}Add Event ·{% endif %} KAVE Things{% endblock %}
+{% block nav_schedule %}active{% endblock %}
+{% block data_page %}schedule{% endblock %}
+{% block content %}
+<section class="kave-card kave-form-card">
+  <header class="kave-card-header">
+    <h2><i class="bi bi-calendar-event"></i> {% if event %}Edit Event{% else %}Add Event{% endif %}</h2>
+  </header>
+  <form method="post" class="kave-form" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="kave-field">
+      {{ form.title.label_tag }}
+      {{ form.title }}
+      {% for error in form.title.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-field">
+      {{ form.description.label_tag }}
+      {{ form.description }}
+      {% for error in form.description.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-field">
+      {{ form.event_date.label_tag }}
+      {{ form.event_date }}
+      {% for error in form.event_date.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="kave-form-row">
+      <div class="kave-field">
+        {{ form.start_time.label_tag }}
+        {{ form.start_time }}
+        {% for error in form.start_time.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="kave-field">
+        {{ form.end_time.label_tag }}
+        {{ form.end_time }}
+        {% for error in form.end_time.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+    </div>
+    <div class="kave-form-row">
+      <div class="kave-field">
+        {{ form.reminder_at.label_tag }}
+        {{ form.reminder_at }}
+        {% for error in form.reminder_at.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+        <small class="kave-muted">Exact reminder date & time for one-time events.</small>
+      </div>
+      <div class="kave-field">
+        {{ form.reminder_minutes_before.label_tag }}
+        {{ form.reminder_minutes_before }}
+        {% for error in form.reminder_minutes_before.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+        <small class="kave-muted">Relative reminder; also used for every repeat.</small>
+      </div>
+    </div>
+    <div class="kave-form-row">
+      <div class="kave-field">
+        {{ form.repeat_type.label_tag }}
+        {{ form.repeat_type }}
+        {% for error in form.repeat_type.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="kave-field">
+        {{ form.repeat_interval.label_tag }}
+        {{ form.repeat_interval }}
+        {% for error in form.repeat_interval.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-kave" type="submit">Save Event</button>
+      <a class="btn btn-kave-outline" href="{% url 'schedule' %}">Cancel</a>
+    </div>
+  </form>
+  {% if event %}
+    <form method="post" action="{% url 'event_delete' event.id %}" class="kave-form-delete"
+          data-confirm="Delete this event? Its reminders will be cancelled automatically.">
+      {% csrf_token %}
+      <button class="btn btn-kave-ghost-danger" type="submit"><i class="bi bi-trash3"></i> Delete this event</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

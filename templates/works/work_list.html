@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}My Works · KAVE Things{% endblock %}
+{% block nav_works %}active{% endblock %}
+{% block data_page %}works{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Deadlines & progress</p>
+    <h1>My Works</h1>
+    <p class="kave-muted">Track every work item from start date to deadline with automatic reminders.</p>
+  </div>
+  <a class="btn btn-kave" href="{% url 'work_create' %}"><i class="bi bi-plus-lg"></i> Work</a>
+</section>
+
+<section class="kave-card kave-progress-card">
+  <div class="kave-progress-copy">
+    <strong>{{ progress }}%</strong>
+    <span>works completed</span>
+  </div>
+  <div class="kave-progress-bar-wrap"><div class="progress kave-progress"><div class="progress-bar kave-progress-bar" style="width: {{ progress }}%"></div></div></div>
+  <div class="kave-progress-numbers"><small>{{ completed_count }} completed</small><small>{{ pending_count }} pending</small></div>
+</section>
+
+<section class="kave-stat-grid" aria-label="Work statistics">
+  <article class="kave-card kave-card-stat">
+    <span class="kave-stat-icon"><i class="bi bi-kanban"></i></span>
+    <strong>{{ pending_count }}</strong>
+    <span class="kave-stat-label">Pending Works</span>
+    <small class="kave-muted">Still in progress or not started</small>
+  </article>
+  <article class="kave-card kave-card-stat">
+    <span class="kave-stat-icon kave-stat-icon-pink"><i class="bi bi-check2-all"></i></span>
+    <strong>{{ completed_count }}</strong>
+    <span class="kave-stat-label">Completed Works</span>
+    <small class="kave-muted">Of {{ total_count }} total</small>
+  </article>
+  <article class="kave-card kave-card-stat">
+    <span class="kave-stat-icon kave-stat-icon-purple"><i class="bi bi-alarm"></i></span>
+    <strong>{{ upcoming_deadlines|length }}</strong>
+    <span class="kave-stat-label">Upcoming Deadlines</span>
+    <small class="kave-muted">Due from today onwards</small>
+  </article>
+  <article class="kave-card kave-card-stat">
+    <span class="kave-stat-icon kave-stat-icon-navy"><i class="bi bi-exclamation-triangle"></i></span>
+    <strong>{{ overdue_works|length }}</strong>
+    <span class="kave-stat-label">Overdue Works</span>
+    <small class="kave-muted">Past their deadline</small>
+  </article>
+</section>
+
+<div class="kave-grid-2">
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-clock"></i> Upcoming deadlines</h2></header>
+    {% for work in upcoming_deadlines %}
+      <a class="kave-reminder-item" href="{% url 'work_edit' work.id %}">
+        <span class="kave-priority-flag {{ work.priority }}"></span>
+        <span class="kave-event-copy">
+          <strong>{{ work.title }}</strong>
+          <small class="kave-muted">{{ work.due_label }} · {{ work.status_label }}</small>
+        </span>
+        <span class="kave-tag kave-tag-{{ work.priority }}">{{ work.priority_label }}</span>
+      </a>
+    {% empty %}
+      <div class="kave-empty">No upcoming deadlines. Enjoy the calm.</div>
+    {% endfor %}
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-exclamation-triangle"></i> Overdue works</h2></header>
+    {% for work in overdue_works %}
+      <a class="kave-reminder-item" href="{% url 'work_edit' work.id %}">
+        <span class="kave-priority-flag {{ work.priority }}"></span>
+        <span class="kave-event-copy">
+          <strong>{{ work.title }}</strong>
+          <small class="kave-muted">Due {{ work.due_label }} · {{ work.progress_percentage }}% done</small>
+        </span>
+        <span class="kave-tag kave-tag-critical">Overdue</span>
+      </a>
+    {% empty %}
+      <div class="kave-empty">Nothing overdue. Beautifully maintained.</div>
+    {% endfor %}
+  </section>
+</div>
+
+<section class="kave-card">
+  <form class="kave-filter-bar" method="get" action="{% url 'work_list' %}">
+    <input class="form-control kave-input" type="search" name="q" value="{{ q }}" placeholder="Search works…" aria-label="Search works">
+    <select class="form-select kave-input" name="status" aria-label="Status filter">
+      <option value="" {% if not status_filter %}selected{% endif %}>All statuses</option>
+      {% for code, label in status_choices %}
+        <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select class="form-select kave-input" name="priority" aria-label="Priority filter">
+      <option value="" {% if not priority_filter %}selected{% endif %}>All priorities</option>
+      {% for code, label in priority_choices %}
+        <option value="{{ code }}" {% if priority_filter == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-kave-outline" type="submit"><i class="bi bi-search"></i> Filter</button>
+    {% if q or status_filter or priority_filter %}
+      <a class="btn btn-kave-ghost" href="{% url 'work_list' %}"><i class="bi bi-x-circle"></i> Clear</a>
+    {% endif %}
+  </form>
+</section>
+
+<h2 class="kave-list-heading">All works · {{ works|length }}</h2>
+
+<section class="kave-task-list">
+  {% for work in works %}
+    <article class="kave-task-card {% if work.status == 'completed' %}is-completed{% endif %}">
+      <div class="kave-task-main">
+        <div class="kave-task-title-row">
+          <h3 class="kave-task-title">{{ work.title }}</h3>
+          <span class="kave-tag kave-tag-{{ work.priority }}">{{ work.priority_label }}</span>
+        </div>
+        {% if work.description %}<p class="kave-task-description">{{ work.description }}</p>{% endif %}
+        <div class="kave-task-meta">
+          <span class="kave-chip kave-status-{{ work.status }}"><i class="bi bi-flag"></i> {{ work.status_label }}</span>
+          <span class="kave-chip"><i class="bi bi-calendar-plus"></i> Start {{ work.start_date|date:"M j, Y" }}</span>
+          <span class="kave-chip {% if work.is_overdue %}kave-chip-danger{% endif %}">
+            <i class="bi bi-calendar-event"></i> {{ work.due_label }}
+          </span>
+          <span class="kave-chip"><i class="bi bi-bell"></i> {{ work.offset_list|length }} reminders</span>
+        </div>
+        <div class="kave-work-progress">
+          <div class="progress kave-progress"><div class="progress-bar kave-progress-bar" style="width: {{ work.progress_percentage }}%"></div></div>
+          <span>{{ work.progress_percentage }}%</span>
+        </div>
+      </div>
+      <div class="kave-task-actions">
+        <form method="post" action="{% url 'work_status' work.id %}">
+          {% csrf_token %}
+          <select class="form-select form-select-sm kave-status-select" name="status" onchange="this.form.submit()" aria-label="Change status for {{ work.title }}">
+            {% for code, label in status_choices %}
+              <option value="{{ code }}" {% if work.status == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </form>
+        <a class="btn btn-kave-outline btn-sm" href="{% url 'work_edit' work.id %}"><i class="bi bi-pencil"></i> Edit</a>
+        <form method="post" action="{% url 'work_delete' work.id %}" data-confirm="Delete this work? Its reminders will be cancelled.">
+          {% csrf_token %}
+          <button class="btn btn-kave-ghost-danger btn-sm" type="submit"><i class="bi bi-trash3"></i> Delete</button>
+        </form>
+      </div>
+    </article>
+  {% empty %}
+    <div class="kave-empty">No works match this view. Add your first work item to get started.</div>
+  {% endfor %}
+</section>
+{% endblock %}

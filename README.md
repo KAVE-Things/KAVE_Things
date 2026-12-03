@@ -2,21 +2,25 @@
 
 **Tagline:** Organize Your Tasks. Track Your Days. Capture Your Moments.
 
-KAVE Things is a mobile-first, Django-based shared productivity and daily activity platform for exactly two authorized users. It combines task management, a shared to-do list, daily activity tracking, image posting, schedules, reminders, notifications and a shared activity feed.
+KAVE Things is a mobile-first, Django-based shared productivity and daily activity platform for exactly two authorized users. It combines task management, todo lists, work tracking with deadline reminders, daily activity tracking, image posting, a personal schedule with event reminders, notifications and a shared activity feed.
 
 ## Features
 
 - Secure two-user login with Django authentication and no public signup.
-- Dashboard with welcome message, live date/time, task totals, progress, today’s activities, reminders, recent images and latest feed updates.
-- Shared to-do list with create, edit, delete, assign, deadline, priority, description, search, filtering and completion states.
-- Interactive task checkboxes with strikethrough completed tasks and progress updates.
+- Dashboard with welcome message, live date/time, today's todos, shared todos, pending/completed works, upcoming deadlines, today's schedule, upcoming reminders and overdue works.
+- **Todo Lists** with My Todo / Shared Todo / Completed tabs, checkbox toggle (completed items auto-move to Completed), add/edit/delete, creation date, due dates, priority and pending/completed counts. Shared todos are visible and completable by both members; the completer is recorded.
+- **My Works** with title, description, start & due date, due time, priority (Low/Medium/High/Critical), status (Not Started/In Progress/On Hold/Completed), progress %, edit/delete, upcoming deadlines, overdue works and status/priority filters. Each work belongs to its owner only.
+- **Work reminders** at 1d/6h/1h/30m/10m/at-due (user-customizable), continuing until the work is completed or the deadline passes, with snooze and automatic cancellation on completion or deletion.
+- **Schedule** page with personal events (title, description, date, start/end), exact or relative reminders, Daily/Weekly/Monthly/Custom repeats, month calendar view, upcoming reminders and past events. Deleting an event cancels its reminders automatically.
+- **Notification history** with type labels, delivery status, read/dismiss and snooze (10m/1h) controls.
+- **Web Push** (VAPID + service worker) so reminders arrive as device notifications when the app is not in the foreground, with in-app toasts and the notification inbox as fallback.
+- Scheduler (legacy task calendar) with monthly, weekly and daily views, recurring events, conflict warnings and daily agenda under `/calendar/`.
+- In-app reminders and overdue notifications via the `send_reminders` management command for a PythonAnywhere scheduled task.
 - Daily activity logging with categories, durations and personal history.
 - Activity image gallery supporting JPG, JPEG, PNG and WEBP with captions, descriptions, uploads, full-screen viewing and deletion.
 - Shared activity feed with task, activity and image updates.
-- Scheduler with monthly, weekly and daily views, recurring events, conflicts warnings and daily agenda.
-- In-app reminders and overdue notifications via the `send_reminders` management command for a PythonAnywhere scheduled task.
 - PWA manifest, service worker, icons, offline fallback and install support.
-- Mobile-first responsive design with fixed bottom navigation and desktop sidebar.
+- Mobile-first responsive design with fixed five-icon bottom navigation and desktop sidebar.
 
 ## Quick Start Locally
 
@@ -55,6 +59,10 @@ Change both passwords and usernames through Django admin or environment-configur
 | `KAVE_MEDIA_ROOT` | Media upload directory. |
 | `KAVE_TIME_ZONE` | Application timezone. |
 | `KAVE_REMINDER_LOOKBACK_HOURS` | Reminder catch-up window. |
+| `VAPID_PUBLIC_KEY` | Web Push public key (see `generate_vapid_keys`). |
+| `VAPID_PRIVATE_KEY` | Web Push private key; keep secret. |
+| `VAPID_CLAIM_EMAIL` | Contact claim in push requests, default `admin@kave.local`. |
+| `KAVE_REMINDER_SEND_WINDOW` | Seconds a due reminder may still be delivered late, default `300`. |
 | `DJANGO_SECURE_SSL_REDIRECT` | Enable HTTPS redirect in production. |
 | `DJANGO_SESSION_COOKIE_SECURE` | Secure session cookie in production. |
 | `DJANGO_CSRF_COOKIE_SECURE` | Secure CSRF cookie in production. |
@@ -68,7 +76,31 @@ python manage.py makemigrations
 python manage.py migrate
 python manage.py seed_users
 python manage.py send_reminders
+python manage.py send_reminders --dry-run   # preview without sending
 ```
+
+## Web Push notifications (optional)
+
+Reminders are always recorded in the in-app notification history. To also deliver
+them as device notifications (even when the app is closed):
+
+```bash
+python manage.py generate_vapid_keys --write   # prints keys and appends them to .env
+```
+
+Then set `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (from the command output or your
+secret store) in the environment and restart the server. On the **Settings** page,
+open *Enable notifications* to grant permission and register the device.
+
+Notes:
+
+- Without VAPID keys everything still works: reminders appear in the notification
+  inbox and as in-app toasts while the app is open.
+- Browsers/operating systems may throttle notifications; enable them in device
+  settings for reliable delivery.
+- The `send_reminders` scheduled task delivers the push messages, so the browser
+  does not need to be open. Delivery status (`sent` / `failed` / `in_app`) is stored
+  on each notification row.
 
 ## Production Notes
 
@@ -89,6 +121,8 @@ python manage.py send_reminders
    - `DJANGO_CSRF_TRUSTED_ORIGINS=https://yourusername.pythonanywhere.com
    - `KAVE_DB_PATH=/home/yourusername/kave-things/db.sqlite3`
    - `KAVE_MEDIA_ROOT=/home/yourusername/kave-things/media`
+   - `VAPID_PUBLIC_KEY=<from generate_vapid_keys>`
+   - `VAPID_PRIVATE_KEY=<from generate_vapid_keys>`
    - `DJANGO_SECURE_SSL_REDIRECT=1`
    - `DJANGO_SESSION_COOKIE_SECURE=1`
    - `DJANGO_CSRF_COOKIE_SECURE=1`
@@ -123,9 +157,18 @@ python manage.py seed_users
 /home/yourusername/.virtualenvs/kave-things/bin/python /home/yourusername/kave_things/manage.py send_reminders
 ```
 
-Schedule: `*/5 * * * *`.
+Schedule: `*/5 * * * *`. This single task now creates **all** reminder and
+overdue notifications (legacy tasks, My Works and Schedule events), deduplicates
+them, honours snoozes/cancellations and delivers Web Push when VAPID keys are
+configured.
 
 7. Reload web application and test both users from different devices.
+
+> **Security warning:** changing usernames, passwords or the `DJANGO_SECRET_KEY`
+> invalidates existing sessions and (for the secret key) stored data such as
+> sessions and password hashes. Update both accounts together, restart the app
+> and sign in again on every device. Keep `.env` and VAPID private keys out of
+> version control.
 
 ## Mobile App Experience
 

@@ -7,9 +7,15 @@ from .models import (
     ActivityImage,
     DailyActivity,
     Notification,
+    PushSubscription,
+    ScheduleEvent,
+    ScheduleReminder,
     Task,
     TaskOccurrenceCompletion,
+    Todo,
     UserProfile,
+    Work,
+    WorkReminder,
 )
 
 
@@ -65,8 +71,8 @@ class ActivityFeedAdmin(admin.ModelAdmin):
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
-    list_display = ("user", "kind", "title", "is_read", "is_dismissed", "created_at")
-    list_filter = ("kind", "is_read", "is_dismissed")
+    list_display = ("user", "kind", "notification_type", "title", "delivery_status", "is_read", "is_dismissed", "created_at")
+    list_filter = ("kind", "notification_type", "delivery_status", "is_read", "is_dismissed")
     search_fields = ("title", "message")
 
 
@@ -74,3 +80,61 @@ class NotificationAdmin(admin.ModelAdmin):
 class TaskOccurrenceCompletionAdmin(admin.ModelAdmin):
     list_display = ("task", "occurrence_date", "completed_by", "created_at")
     search_fields = ("task__title",)
+
+
+@admin.register(Todo)
+class TodoAdmin(admin.ModelAdmin):
+    list_display = ("title", "user", "todo_type", "priority", "due_date", "is_completed", "created_at")
+    list_filter = ("todo_type", "is_completed", "priority")
+    search_fields = ("title", "description")
+    date_hierarchy = "created_at"
+
+
+class WorkReminderInline(admin.TabularInline):
+    model = WorkReminder
+    extra = 0
+    readonly_fields = ("reminder_at", "reminder_type", "is_sent", "snooze_count", "dedupe_key")
+
+
+@admin.register(Work)
+class WorkAdmin(admin.ModelAdmin):
+    list_display = ("title", "user", "due_date", "due_time", "priority", "status", "progress_percentage")
+    list_filter = ("status", "priority")
+    search_fields = ("title", "description")
+    date_hierarchy = "due_date"
+    inlines = [WorkReminderInline]
+
+
+@admin.register(WorkReminder)
+class WorkReminderAdmin(admin.ModelAdmin):
+    list_display = ("work", "reminder_at", "reminder_type", "is_sent", "is_active", "snooze_count")
+    list_filter = ("reminder_type", "is_sent", "is_active")
+    search_fields = ("work__title",)
+
+
+class ScheduleReminderInline(admin.TabularInline):
+    model = ScheduleReminder
+    extra = 0
+    readonly_fields = ("occurrence_date", "reminder_at", "is_sent", "snooze_count", "dedupe_key")
+
+
+@admin.register(ScheduleEvent)
+class ScheduleEventAdmin(admin.ModelAdmin):
+    list_display = ("title", "user", "event_date", "start_time", "repeat_type", "reminder_label")
+    list_filter = ("repeat_type", "event_date")
+    search_fields = ("title", "description")
+    date_hierarchy = "event_date"
+    inlines = [ScheduleReminderInline]
+
+
+@admin.register(ScheduleReminder)
+class ScheduleReminderAdmin(admin.ModelAdmin):
+    list_display = ("event", "occurrence_date", "reminder_at", "is_sent", "is_active", "snooze_count")
+    list_filter = ("is_sent", "is_active")
+    search_fields = ("event__title",)
+
+
+@admin.register(PushSubscription)
+class PushSubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("user", "created_at", "updated_at")
+    search_fields = ("user__username", "endpoint")

@@ -168,7 +168,15 @@ def dashboard_context(user):
     today_events = day_events(today)
     activities_today = DailyActivity.objects.filter(date=today).select_related("user", "user__profile")
     recent_images = ActivityImage.objects.select_related("user", "user__profile")[:6]
-    from .models import ActivityFeed, Notification
+    from .models import (
+        ActivityFeed,
+        Notification,
+        ScheduleEvent,
+        ScheduleReminder,
+        Todo,
+        Work,
+        WorkReminder,
+    )
 
     recent_feed = ActivityFeed.objects.select_related("actor", "actor__profile")[:5]
     pending_tasks = Task.objects.pending().select_related("assigned_to", "assigned_to__profile")
@@ -178,10 +186,71 @@ def dashboard_context(user):
     ).select_related("task")[:5]
     upcoming_events = events_for_range(today, today + timedelta(days=7))
     upcoming_events = [event for event in upcoming_events if event["date"] > today or not event["completed"]][:6]
+
+    # --- Todo Lists -------------------------------------------------------
+    visible_todos = Todo.visible_to(user)
+    todo_today_count = visible_todos.filter(due_date=today, is_completed=False).count()
+    shared_todo_count = visible_todos.filter(todo_type="shared", is_completed=False).count()
+
+    # --- My Works ---------------------------------------------------------
+    works = Work.objects.filter(user=user)
+    works_pending = works.exclude(status="completed").count()
+    works_completed = works.filter(status="completed").count()
+    upcoming_deadlines = list(
+        works.exclude(status="completed")
+        .filter(due_date__gte=today)
+        .order_by("due_date", "due_time")[:5]
+    )
+    overdue_works = [work for work in works.exclude(status="completed") if work.is_overdue][:5]
+
+    # --- Schedule ---------------------------------------------------------
+    schedule_today = list(
+        ScheduleEvent.objects.filter(user=user, event_date=today).order_by("start_time")
+    )
+    upcoming_reminders = []
+    now = timezone.now()
+    work_reminders = (
+        WorkReminder.objects.filter(
+            work__user=user, is_active=True, is_sent=False, reminder_at__gte=now
+        )
+        .select_related("work")
+        .order_by("reminder_at")[:4]
+    )
+    for reminder in work_reminders:
+        upcoming_reminders.append(
+            {
+                "when": reminder.reminder_at,
+                "title": f"{reminder.work.title}",
+                "label": f"{reminder.offset_label} · work",
+                "url": "/works/",
+            }
+        )
+    event_reminders = (
+        ScheduleReminder.objects.filter(
+            event__user=user, is_active=True, is_sent=False, reminder_at__gte=now
+        )
+        .select_related("event")
+        .order_by("reminder_at")[:4]
+    )
+    for reminder in event_reminders:
+        upcoming_reminders.append(
+            {
+                "when": reminder.reminder_at,
+                "title": reminder.event.title,
+                "label": f"{reminder.reminder_at:%d %b %H:%M} · event",
+                "url": "/schedule/",
+            }
+        )
+    upcoming_reminders.sort(key=lambda item: item["when"])
+    upcoming_reminders = upcoming_reminders[:5]
+
     return {
         "total_tasks": total,
         "completed_tasks": completed,
         "pending_tasks": pending,
+        # Aliases used by dashboard.html hero/stat cards
+        "completed_count": completed,
+        "pending_count": pending,
         "progress": progress,
         "today_events": today_events,
         "today_activities": activities_today,
@@ -191,6 +260,15 @@ def dashboard_context(user):
         "overdue_tasks": overdue,
         "reminders": reminders,
         "upcoming_events": upcoming_events,
+        # New module stats
+        "todo_today_count": todo_today_count,
+        "shared_todo_count": shared_todo_count,
+        "works_pending": works_pending,
+        "works_completed": works_completed,
+        "upcoming_deadlines": upcoming_deadlines,
+        "overdue_works": overdue_works,
+        "schedule_today": schedule_today,
+        "upcoming_reminders": upcoming_reminders,
     }
 
 

@@ -42,23 +42,33 @@
       <a href="{% url 'dashboard' %}" class="kave-nav-link {% block nav_dashboard %}{% endblock %}">
         <i class="bi bi-house-door-fill"></i><span>Dashboard</span>
       </a>
-      <a href="{% url 'my_tasks' %}" class="kave-nav-link {% block nav_my_tasks %}{% endblock %}">
-        <i class="bi bi-check2-square"></i><span>My Tasks</span>
+      <a href="{% url 'todo_list' %}" class="kave-nav-link {% block nav_todo %}{% endblock %}">
+        <i class="bi bi-check2-square"></i><span>Todo Lists</span>
       </a>
-      <a href="{% url 'task_list' %}" class="kave-nav-link {% block nav_shared_tasks %}{% endblock %}">
-        <i class="bi bi-list-task"></i><span>Shared To-Do List</span>
+      <a href="{% url 'work_list' %}" class="kave-nav-link {% block nav_works %}{% endblock %}">
+        <i class="bi bi-kanban"></i><span>My Works</span>
       </a>
+      <a href="{% url 'schedule' %}" class="kave-nav-link {% block nav_schedule %}{% endblock %}">
+        <i class="bi bi-calendar3-week"></i><span>Schedule</span>
+      </a>
+      <a href="{% url 'settings' %}" class="kave-nav-link {% block nav_settings %}{% endblock %}">
+        <i class="bi bi-gear"></i><span>Settings</span>
+      </a>
+      <div class="kave-nav-divider" role="separator"><span>More</span></div>
       <a href="{% url 'activity_list' %}" class="kave-nav-link {% block nav_activities %}{% endblock %}">
         <i class="bi bi-activity"></i><span>Daily Activities</span>
-      </a>
-      <a href="{% url 'calendar' %}" class="kave-nav-link {% block nav_schedule %}{% endblock %}">
-        <i class="bi bi-calendar3-week"></i><span>Schedule</span>
       </a>
       <a href="{% url 'gallery' %}" class="kave-nav-link {% block nav_gallery %}{% endblock %}">
         <i class="bi bi-images"></i><span>Image Gallery</span>
       </a>
       <a href="{% url 'activity_feed' %}" class="kave-nav-link {% block nav_feed %}{% endblock %}">
         <i class="bi bi-rss-square"></i><span>Activity Feed</span>
+      </a>
+      <a href="{% url 'task_list' %}" class="kave-nav-link {% block nav_shared_tasks %}{% endblock %}">
+        <i class="bi bi-list-task"></i><span>Shared To-Do List</span>
+      </a>
+      <a href="{% url 'calendar' %}" class="kave-nav-link {% block nav_legacy_calendar %}{% endblock %}">
+        <i class="bi bi-calendar2-week"></i><span>Task Calendar</span>
       </a>
       <a href="{% url 'notifications' %}" class="kave-nav-link kave-nav-notifications {% block nav_notifications %}{% endblock %}">
         <i class="bi bi-bell"></i><span>Notifications</span>
@@ -130,22 +140,22 @@
     <a class="kave-bottom-link {% block bottom_home %}{% endblock %}" href="{% url 'dashboard' %}" data-kave-page="dashboard">
       <i class="bi bi-house-door"></i><span>Home</span>
     </a>
-    <a class="kave-bottom-link {% block bottom_tasks %}{% endblock %}" href="{% url 'task_list' %}" data-kave-page="tasks">
-      <i class="bi bi-list-task"></i><span>Tasks</span>
+    <a class="kave-bottom-link {% block bottom_todo %}{% endblock %}" href="{% url 'todo_list' %}" data-kave-page="todo">
+      <i class="bi bi-check2-square"></i><span>Todo</span>
     </a>
-    <a class="kave-bottom-link {% block bottom_schedule %}{% endblock %}" href="{% url 'calendar' %}" data-kave-page="schedule">
+    <a class="kave-bottom-link {% block bottom_works %}{% endblock %}" href="{% url 'work_list' %}" data-kave-page="works">
+      <i class="bi bi-kanban"></i><span>Works</span>
+    </a>
+    <a class="kave-bottom-link {% block bottom_schedule %}{% endblock %}" href="{% url 'schedule' %}" data-kave-page="schedule">
       <i class="bi bi-calendar3-week"></i><span>Schedule</span>
     </a>
-    <a class="kave-bottom-link {% block bottom_gallery %}{% endblock %}" href="{% url 'gallery' %}" data-kave-page="gallery">
-      <i class="bi bi-images"></i><span>Gallery</span>
-    </a>
-    <a class="kave-bottom-link {% block bottom_profile %}{% endblock %}" href="{% url 'profile' %}" data-kave-page="profile">
-      <i class="bi bi-person-badge"></i><span>Profile</span>
+    <a class="kave-bottom-link {% block bottom_settings %}{% endblock %}" href="{% url 'settings' %}" data-kave-page="settings">
+      <i class="bi bi-gear"></i><span>Settings</span>
     </a>
   </nav>
 
   <div class="kave-mobile-actions" id="kaveMobileActions" data-kave-hide-on-desktop>
-    <a class="kave-fab kave-fab-add" href="{% url 'task_create' %}" aria-label="Add task">
+    <a class="kave-fab kave-fab-add" href="{% url 'todo_create' %}" aria-label="Add todo">
       <i class="bi bi-plus-lg"></i>
     </a>
     <a class="kave-fab kave-fab-activity" href="{% url 'activity_create' %}" aria-label="Log activity">

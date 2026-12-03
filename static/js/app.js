@@ -1,6 +1,9 @@
 (function () {
   "use strict";
 
+  const shownNotificationIds = new Set();
+  let lastPolledId = 0;
+
   function csrfToken() {
     const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
     return input ? input.value : "";
@@ -64,14 +67,12 @@
 
   function initBottomNav() {
     const links = document.querySelectorAll(".kave-bottom-nav a");
+    const page = document.body.dataset.page;
     links.forEach((link) => {
+      if (link.getAttribute("data-kave-page") === page) link.classList.add("active");
       link.addEventListener("click", () => {
-        const page = link.getAttribute("data-kave-page");
         document.querySelectorAll(".kave-bottom-link").forEach((item) => item.classList.remove("active"));
         link.classList.add("active");
-        if (page && document.body.dataset.page) {
-          document.body.dataset.page = page;
-        }
       });
     });
   }
@@ -113,6 +114,194 @@
     });
   }
 
+  // ---------------------------------------------------------------------
+  // Todo Lists – AJAX checkbox toggle (moves completed items to the tab)
+  // ---------------------------------------------------------------------
+  function initTodoToggles() {
+    document.querySelectorAll("[data-todo-toggle]").forEach((button) => {
+      button.addEventListener("click", async (event) => {
+        event.preventDefault();
+        const form = button.closest("form");
+        if (!form) return;
+        const todoId = button.getAttribute("data-todo-id");
+        button.disabled = true;
+        try {
+          const response = await fetch(`/todo/${todoId}/toggle/`, {
+            method: "POST",
+            headers: { "X-Requested-With": "XMLHttpRequest", "X-CSRFToken": csrfToken(), "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({}),
+            credentials: "same-origin",
+          });
+          if (!response.ok) {
+            form.submit();
+            return;
+          }
+          const data = await response.json();
+          const card = button.closest(".kave-task-card");
+          const checkbox = button.querySelector(".kave-task-checkbox");
+          const completed = Boolean(data.completed);
+          card?.classList.toggle("is-completed", completed);
+          if (checkbox) {
+            checkbox.innerHTML = completed
+              ? '<i class="bi bi-check2-circle-fill"></i>'
+              : '<i class="bi bi-circle"></i>';
+          }
+          // Re-tab: completed todos belong on the Completed tab, so refresh
+          // when the current view no longer shows the item.
+          window.setTimeout(() => {
+            const current = new URL(window.location.href);
+            const tab = current.searchParams.get("tab") || "my";
+            if (completed && tab !== "completed") window.location.reload();
+            if (!completed && tab === "completed") window.location.reload();
+          }, 450);
+        } catch (error) {
+          form.submit();
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // Confirmation dialogs before destructive submits
+  // ---------------------------------------------------------------------
+  function initConfirmDialogs() {
+    document.querySelectorAll("form[data-confirm]").forEach((form) => {
+      form.addEventListener("submit", (event) => {
+        const message = form.getAttribute("data-confirm") || "Are you sure?";
+        if (!window.confirm(message)) event.preventDefault();
+      });
+    });
+    document.querySelectorAll("[data-confirm][target-form]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        const target = document.getElementById(button.getAttribute("target-form"));
+        const message = button.getAttribute("data-confirm");
+        if (!target || !window.confirm(message)) event.preventDefault();
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // In-app toast stack (foreground notifications)
+  // ---------------------------------------------------------------------
+  function ensureToastStack() {
+    let stack = document.getElementById("kaveToastStack");
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.className = "kave-toast-stack";
+      stack.id = "kaveToastStack";
+      stack.setAttribute("aria-live", "polite");
+      document.body.appendChild(stack);
+    }
+    return stack;
+  }
+
+  function showToast(title, body, url) {
+    const stack = ensureToastStack();
+    const toast = document.createElement("div");
+    toast.className = "kave-toast";
+    toast.innerHTML = `<i class="bi bi-bell-fill"></i><span><strong></strong><small></small></span>`;
+    toast.querySelector("strong").textContent = title || "KAVE Things";
+    toast.querySelector("small").textContent = body || "";
+    toast.addEventListener("click", () => {
+      if (url) window.location.assign(url);
+      toast.remove();
+    });
+    stack.appendChild(toast);
+    window.setTimeout(() => toast.remove(), 7000);
+  }
+
+  // ---------------------------------------------------------------------
+  // Foreground notification display: service-worker messages + polling
+  // ---------------------------------------------------------------------
+  function initNotificationFeed() {
+    // Push delivered while this tab is focused → show in-app instead of a
+    // duplicate system notification.
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", (event) => {
+        const data = event.data || {};
+        if (data.type !== "kave-notify") return;
+        if (data.id) shownNotificationIds.add(data.id);
+        showToast(data.title, data.body, data.url);
+      });
+    }
+
+    // Poll for server-created reminders (works when Web Push is not
+    // configured). The first poll only records a baseline.
+    async function poll() {
+      try {
+        const response = await fetch(`/notifications/poll/?since=${lastPolledId}`, {
+          headers: { "X-Requested-With": "XMLHttpRequest", "Accept": "application/json" },
+          credentials: "same-origin",
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        const items = data.notifications || [];
+        if (!items.length) return;
+        const baseline = lastPolledId === 0;
+        items.forEach((item) => {
+          shownNotificationIds.add(item.id);
+          if (!baseline) showToast(item.title, item.message, item.url);
+        });
+        lastPolledId = Math.max(lastPolledId, ...items.map((item) => item.id));
+        updateBell(items.length, baseline ? 0 : items.length);
+      } catch (error) {
+        /* offline – the service worker covers the shell */
+      }
+    }
+
+    function updateBell(total, unreadDelta) {
+      if (!unreadDelta) return;
+      document.querySelectorAll(".kave-topbar-actions .kave-badge, .kave-nav-badge").forEach((badge) => {
+        const current = parseInt(badge.textContent, 10) || 0;
+        const next = current + unreadDelta;
+        if (next > 0) badge.textContent = String(next);
+        else badge.remove();
+      });
+      void total;
+    }
+
+    poll();
+    window.setInterval(poll, 45000);
+  }
+
+  // ---------------------------------------------------------------------
+  // Snooze a reminder from the Notifications page
+  // ---------------------------------------------------------------------
+  function initSnoozeButtons() {
+    document.querySelectorAll("[data-snooze-id]").forEach((button) => {
+      button.addEventListener("click", async (event) => {
+        event.preventDefault();
+        const id = button.getAttribute("data-snooze-id");
+        const minutes = parseInt(button.getAttribute("data-snooze-minutes") || "10", 10);
+        button.disabled = true;
+        try {
+          const response = await fetch(`/notifications/${id}/snooze/`, {
+            method: "POST",
+            headers: { "X-Requested-With": "XMLHttpRequest", "X-CSRFToken": csrfToken(), "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({ minutes }),
+            credentials: "same-origin",
+          });
+          const data = await response.json();
+          if (data.ok) {
+            const card = button.closest(".kave-notification-card");
+            showToast("Reminder snoozed", `Back in ${minutes} minute${minutes === 1 ? "" : "s"}.`, "/notifications/");
+            if (card) {
+              card.classList.add("kave-notification-read");
+              button.closest(".kave-task-actions")?.remove();
+            }
+          } else {
+            showToast("Could not snooze", data.error || "Try again.", null);
+            button.disabled = false;
+          }
+        } catch (error) {
+          button.disabled = false;
+        }
+      });
+    });
+  }
+
   function initOccurrenceToggles() {
     document.querySelectorAll("[data-occurrence-toggle]").forEach((button) => {
       button.addEventListener("click", async (event) => {
@@ -121,7 +310,7 @@
         if (!form) return;
         const taskId = form.querySelector('input[name="task_id"]').value;
         const date = form.querySelector('input[name="date"]').value;
-        const response = await fetch("/schedule/occurrence/toggle/", {
+        const response = await fetch("/calendar/occurrence/toggle/", {
           method: "POST",
           headers: { "X-Requested-With": "XMLHttpRequest", "X-CSRFToken": csrfToken(), "Content-Type": "application/json", "Accept": "application/json" },
           body: JSON.stringify({ task_id: taskId, date }),
@@ -220,6 +409,10 @@
     initHomeLink();
     initBottomNav();
     initTaskToggles();
+    initTodoToggles();
+    initConfirmDialogs();
+    initNotificationFeed();
+    initSnoozeButtons();
     initOccurrenceToggles();
     initImageModal();
     initNotifications();

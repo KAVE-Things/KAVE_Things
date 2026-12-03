@@ -389,3 +389,50 @@ img.kave-logo { object-fit: cover; display: block; }
 .kave-notification-item { display: flex; gap: 9px; align-items: flex-start; padding: 8px; border-radius: 12px; text-decoration: none; color: inherit; }
 .kave-notification-item:hover { background: #faf5fb; text-decoration: none; }
 .kave-notification-item small { display: block; overflow-wrap: anywhere; }
+
+/* =========================================================================
+ * Todo / Works / Schedule modules
+ * ======================================================================= */
+.kave-segmented-3 { grid-template-columns: 1fr; }
+@media (min-width: 576px) { .kave-segmented-3 { grid-template-columns: repeat(3, 1fr); } }
+.kave-tab-count { background: rgba(255,255,255,0.22); border-radius: 999px; min-width: 22px; padding: 1px 7px; font-size: 12px; font-weight: 800; }
+.kave-segmented-link:not(.active) .kave-tab-count { background: #efe2ec; color: var(--kave-purple); }
+
+.kave-tag-critical { background: #f9d5e6; color: #a3106f; }
+.kave-priority-flag { width: 6px; align-self: stretch; border-radius: 999px; background: var(--kave-purple); flex: 0 0 6px; }
+.kave-priority-flag.low { background: var(--kave-success); }
+.kave-priority-flag.medium { background: #f0a63a; }
+.kave-priority-flag.high { background: var(--kave-danger); }
+.kave-priority-flag.critical { background: #a3106f; }
+
+.kave-chip-status, .kave-status-not_started, .kave-status-in_progress, .kave-status-on_hold, .kave-status-completed { display: inline-flex; align-items: center; gap: 5px; }
+.kave-status-not_started { background: #eef0f6; color: var(--kave-navy); }
+.kave-status-in_progress { background: #e5eefb; color: #2455a6; }
+.kave-status-on_hold { background: #fdf0dc; color: #a35c13; }
+.kave-status-completed { background: #dff3ec; color: var(--kave-success); }
+
+.kave-work-progress { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.kave-work-progress .progress { flex: 1; }
+.kave-work-progress span { font-size: 12.5px; font-weight: 800; color: var(--kave-navy); min-width: 38px; text-align: right; }
+.kave-status-select { min-width: 132px; border-radius: 999px; font-size: 12.5px; font-weight: 700; border-color: #efe0ee; }
+
+.kave-reminders-checks { display: grid; gap: 8px; }
+.kave-reminders-checks label { display: flex; align-items: center; gap: 9px; background: #fff; border: 1px solid #f0e4ef; border-radius: 12px; padding: 9px 12px; font-weight: 600; margin: 0; }
+.kave-reminders-checks input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--kave-purple); }
+@media (min-width: 576px) { .kave-reminders-checks { grid-template-columns: repeat(2, 1fr); } }
+
+.kave-form-delete { margin-top: 14px; }
+
+.kave-notification-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kave-chip-type { background: #efe3f8; color: var(--kave-purple); font-size: 11px; }
+
+/* In-app toast stack (foreground reminders) */
+.kave-toast-stack { position: fixed; top: 14px; right: 14px; z-index: 1090; display: grid; gap: 10px; width: min(340px, calc(100vw - 28px)); }
+.kave-toast { display: flex; gap: 11px; align-items: flex-start; background: #fff; border: 1px solid #f0e4ef; border-left: 4px solid var(--kave-purple); border-radius: 14px; padding: 12px 14px; box-shadow: var(--kave-shadow-lg); cursor: pointer; animation: kave-toast-in 0.24s ease; }
+.kave-toast i { color: var(--kave-purple); font-size: 17px; margin-top: 2px; }
+.kave-toast strong { display: block; font-size: 13.5px; color: var(--kave-navy); }
+.kave-toast small { display: block; color: var(--kave-muted); overflow-wrap: anywhere; }
+@keyframes kave-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+/* Settings push panel */
+.kave-settings-panel hr { margin: 16px 0; border-color: #f0e4ef; }

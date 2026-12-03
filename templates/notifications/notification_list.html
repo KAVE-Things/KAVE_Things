@@ -20,12 +20,29 @@
     <article class="kave-card kave-notification-card {% if notification.is_read %}kave-notification-read{% endif %}">
       <span class="kave-avatar kave-avatar-md kave-stat-icon-pink"><i class="bi {{ notification.icon }}"></i></span>
       <div class="kave-event-copy">
-        <strong>{{ notification.title }}</strong>
+        <div class="kave-notification-title-row">
+          <strong>{{ notification.title }}</strong>
+          <span class="kave-chip kave-chip-type">{{ notification.type_label }}</span>
+          {% if notification.delivery_status == 'sent' %}<span class="kave-chip"><i class="bi bi-phone"></i> Delivered</span>{% endif %}
+        </div>
         <p>{{ notification.message }}</p>
-        <small class="kave-muted">{{ notification.created_at|timesince }} · {{ notification.task.assigned_label }}</small>
+        <small class="kave-muted">
+          {{ notification.created_at|timesince }} ago
+          {% if notification.task %} · {{ notification.task.assigned_label }}{% elif notification.related_object_id %} · #{{ notification.related_object_id }}{% endif %}
+        </small>
       </div>
       <div class="kave-task-actions">
-        <a class="btn btn-kave-outline btn-sm" href="{% url 'agenda' %}?date={{ notification.occurrence_date|default:notification.task.due_date|date:'Y-m-d' }}">Open</a>
+        {% if notification.url %}
+          <a class="btn btn-kave-outline btn-sm" href="{{ notification.url }}">Open</a>
+        {% endif %}
+        {% if notification.can_snooze %}
+          <button class="btn btn-kave-ghost btn-sm" type="button" data-snooze-id="{{ notification.pk }}" data-snooze-minutes="10">
+            <i class="bi bi-alarm"></i> 10m
+          </button>
+          <button class="btn btn-kave-ghost btn-sm" type="button" data-snooze-id="{{ notification.pk }}" data-snooze-minutes="60">
+            <i class="bi bi-alarm"></i> 1h
+          </button>
+        {% endif %}
         <form method="post" action="{% url 'notification_read' notification.pk %}?next={{ request.path }}">
           {% csrf_token %}
           <button class="btn btn-kave-ghost btn-sm" type="submit">Read</button>

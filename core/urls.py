@@ -1,10 +1,10 @@
 from django.urls import path
 
-from . import views
+from . import event_views, settings_views, todo_views, views, work_views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
-    # Tasks
+    # Tasks (legacy shared to-do list, kept for compatibility)
     path("tasks/", views.task_list, name="task_list"),
     path("my-tasks/", views.task_list, {"mode": "mine"}, name="my_tasks"),
     path("tasks/add/", views.task_create, name="task_create"),
@@ -23,17 +23,46 @@ urlpatterns = [
     path("gallery/<int:pk>/delete/", views.image_delete, name="image_delete"),
     # Feed
     path("feed/", views.activity_feed, name="activity_feed"),
-    # Scheduler
-    path("schedule/", views.calendar_view, name="calendar"),
-    path("schedule/add/", views.schedule_create, name="schedule_create"),
-    path("schedule/<int:pk>/edit/", views.schedule_edit, name="schedule_edit"),
-    path("schedule/occurrence/toggle/", views.occurrence_toggle, name="occurrence_toggle"),
+    # ---------------------------------------------------------------------------
+    # Todo Lists module
+    # ---------------------------------------------------------------------------
+    path("todo/", todo_views.todo_list, name="todo_list"),
+    path("todo/add/", todo_views.todo_create, name="todo_create"),
+    path("todo/<int:pk>/edit/", todo_views.todo_edit, name="todo_edit"),
+    path("todo/<int:pk>/delete/", todo_views.todo_delete, name="todo_delete"),
+    path("todo/<int:pk>/toggle/", todo_views.todo_toggle, name="todo_toggle"),
+    # ---------------------------------------------------------------------------
+    # My Works module
+    # ---------------------------------------------------------------------------
+    path("works/", work_views.work_list, name="work_list"),
+    path("works/add/", work_views.work_create, name="work_create"),
+    path("works/<int:pk>/edit/", work_views.work_edit, name="work_edit"),
+    path("works/<int:pk>/delete/", work_views.work_delete, name="work_delete"),
+    path("works/<int:pk>/status/", work_views.work_status, name="work_status"),
+    # ---------------------------------------------------------------------------
+    # Schedule module (events + reminders)
+    # ---------------------------------------------------------------------------
+    path("schedule/", event_views.schedule_home, name="schedule"),
+    path("schedule/add/", event_views.event_create, name="event_create"),
+    path("schedule/<int:pk>/edit/", event_views.event_edit, name="event_edit"),
+    path("schedule/<int:pk>/delete/", event_views.event_delete, name="event_delete"),
+    # Legacy task calendar (moved off /schedule/)
+    path("calendar/", views.calendar_view, name="calendar"),
+    path("calendar/add/", views.schedule_create, name="schedule_create"),
+    path("calendar/<int:pk>/edit/", views.schedule_edit, name="schedule_edit"),
+    path("calendar/occurrence/toggle/", views.occurrence_toggle, name="occurrence_toggle"),
     path("agenda/", views.agenda, name="agenda"),
     # Notifications
     path("notifications/", views.notifications, name="notifications"),
     path("notifications/<int:pk>/read/", views.notification_read, name="notification_read"),
     path("notifications/read-all/", views.notification_read_all, name="notification_read_all"),
     path("notifications/<int:pk>/dismiss/", views.notification_dismiss, name="notification_dismiss"),
+    path("notifications/<int:pk>/snooze/", settings_views.notification_snooze, name="notification_snooze"),
+    path("notifications/poll/", settings_views.notification_poll, name="notification_poll"),
+    # Settings & Web Push
+    path("settings/", settings_views.settings_page, name="settings"),
+    path("api/push/subscribe/", settings_views.push_subscribe, name="push_subscribe"),
+    path("api/push/unsubscribe/", settings_views.push_unsubscribe, name="push_unsubscribe"),
     # Profile & PWA
     path("profile/", views.profile, name="profile"),
     path("offline/", views.offline, name="offline"),

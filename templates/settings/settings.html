@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}Settings · KAVE Things{% endblock %}
+{% block nav_settings %}active{% endblock %}
+{% block data_page %}settings{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Your account</p>
+    <h1>Settings</h1>
+    <p class="kave-muted">Manage your profile, notification permissions and workspace preferences.</p>
+  </div>
+</section>
+
+<div class="kave-grid-2">
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-person-badge"></i> Profile</h2>
+      <a class="kave-link" href="{% url 'profile' %}">Edit</a>
+    </header>
+    <div class="kave-profile-head">
+      <span class="kave-avatar kave-avatar-xl">{% if profile.avatar_url %}<img src="{{ profile.avatar_url }}" alt="">{% else %}{{ profile.initials }}{% endif %}</span>
+      <div>
+        <strong>{{ profile.name }}</strong>
+        <p class="kave-muted">@{{ user.username }}</p>
+        {% if user.email %}<p class="kave-muted">{{ user.email }}</p>{% endif %}
+        {% if user.is_staff %}<span class="kave-badge">Administrator</span>{% endif %}
+      </div>
+    </div>
+    <hr>
+    <p class="kave-muted">Password and account changes are managed by the administrator for this private workspace.</p>
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header">
+      <h2><i class="bi bi-bell"></i> Notifications</h2>
+    </header>
+    <div class="kave-field">
+      <strong>Browser permission</strong>
+      <p class="kave-muted" id="kavePermissionText">Checking…</p>
+      <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-kave" type="button" id="kaveEnableNotifications">
+          <i class="bi bi-bell-fill"></i> Enable notifications
+        </button>
+        <button class="btn btn-kave-outline" type="button" id="kaveDisableNotifications">
+          <i class="bi bi-bell-slash"></i> Turn off
+        </button>
+      </div>
+      <small class="kave-muted" id="kavePushStatus">
+        {% if push_configured %}Web Push is configured on this server.
+        {% else %}Web Push keys are not configured yet — run <code>python manage.py generate_vapid_keys</code>.
+        {% endif %}
+      </small>
+    </div>
+    <hr>
+    <ul class="kave-event-list">
+      <li class="kave-event-item">
+        <span class="kave-stat-icon"><i class="bi bi-bell"></i></span>
+        <span class="kave-event-copy"><strong>Unread notifications</strong><small class="kave-muted">Waiting in your inbox</small></span>
+        <span class="kave-badge">{{ unread_count }}</span>
+      </li>
+      <li class="kave-event-item">
+        <span class="kave-stat-icon kave-stat-icon-pink"><i class="bi bi-check2-square"></i></span>
+        <span class="kave-event-copy"><strong>Open todos</strong><small class="kave-muted">My + shared, pending</small></span>
+        <span class="kave-badge">{{ todo_count }}</span>
+      </li>
+      <li class="kave-event-item">
+        <span class="kave-stat-icon kave-stat-icon-purple"><i class="bi bi-kanban"></i></span>
+        <span class="kave-event-copy"><strong>Active works</strong><small class="kave-muted">Not completed</small></span>
+        <span class="kave-badge">{{ work_count }}</span>
+      </li>
+      <li class="kave-event-item">
+        <span class="kave-stat-icon kave-stat-icon-navy"><i class="bi bi-calendar3-week"></i></span>
+        <span class="kave-event-copy"><strong>Schedule events</strong><small class="kave-muted">Total on your calendar</small></span>
+        <span class="kave-badge">{{ event_count }}</span>
+      </li>
+    </ul>
+  </section>
+</div>
+
+<div class="kave-grid-2">
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-journal-text"></i> Workspace</h2></header>
+    <ul class="kave-event-list">
+      <li class="kave-event-item">
+        <span class="kave-event-copy">
+          <strong>Private workspace</strong>
+          <small class="kave-muted">Two authorized members only. No public sign-ups.</small>
+        </span>
+        <i class="bi bi-shield-check"></i>
+      </li>
+      <li class="kave-event-item">
+        <span class="kave-event-copy">
+          <strong>Device notifications</strong>
+          <small class="kave-muted">Reminders fire from the server scheduler, so they arrive even when the app is closed. Browsers or operating systems may still throttle notifications — enable them in your device settings for best results.</small>
+        </span>
+        <i class="bi bi-phone"></i>
+      </li>
+      <li class="kave-event-item">
+        <span class="kave-event-copy">
+          <strong>Snooze & cancel</strong>
+          <small class="kave-muted">Snooze reminders from the Notifications page. Deleting a work or event cancels its remaining reminders automatically.</small>
+        </span>
+        <i class="bi bi-alarm"></i>
+      </li>
+    </ul>
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-box-arrow-right"></i> Session</h2></header>
+    <p class="kave-muted">Signed in as <strong>{{ user.username }}</strong>.</p>
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}
+      <button class="btn btn-kave-outline" type="submit"><i class="bi bi-box-arrow-right"></i> Logout</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const vapidKey = "{{ vapid_public_key|default:''|escapejs }}";
+    const permText = document.getElementById("kavePermissionText");
+    const enableBtn = document.getElementById("kaveEnableNotifications");
+    const disableBtn = document.getElementById("kaveDisableNotifications");
+    const pushStatus = document.getElementById("kavePushStatus");
+    let subscription = null;
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const raw = window.atob(base64);
+      return Uint8Array.from(Array.from(raw).map((c) => c.charCodeAt(0)));
+    }
+
+    function renderPermission() {
+      if (!("Notification" in window)) {
+        permText.textContent = "This browser does not support notifications.";
+        enableBtn.disabled = true;
+        return;
+      }
+      const state = Notification.permission;
+      permText.textContent =
+        state === "granted" ? "Permission granted. You will receive reminders." :
+        state === "denied" ? "Permission denied. Enable it in your browser or device settings." :
+        "Permission not set yet.";
+      enableBtn.disabled = state === "granted";
+      disableBtn.disabled = state !== "granted";
+    }
+
+    async function ensureSubscription() {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+        pushStatus.textContent = "Web Push is not supported in this browser.";
+        return null;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        if (!vapidKey) {
+          pushStatus.textContent = "Server push keys are not configured.";
+          return null;
+        }
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+        });
+      }
+      const json = sub.toJSON();
+      const response = await fetch("{% url 'push_subscribe' %}", {
+        method: "POST",
+        headers: {
+          "X-CSRFToken": document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || "",
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify({
+          endpoint: json.endpoint,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+        }),
+        credentials: "same-origin",
+      });
+      const data = await response.json();
+      if (!data.ok) pushStatus.textContent = data.error || "Could not register this device.";
+      else pushStatus.textContent = "This device is registered for reminders.";
+      subscription = sub;
+      return sub;
+    }
+
+    enableBtn.addEventListener("click", async () => {
+      if (!("Notification" in window)) return;
+      try {
+        const result = await Notification.requestPermission();
+        renderPermission();
+        if (result === "granted") {
+          await ensureSubscription();
+          new Notification("KAVE Things", { body: "Reminders are enabled on this device." });
+        }
+      } catch (error) {
+        pushStatus.textContent = "Could not enable notifications: " + error.message;
+      }
+    });
+
+    disableBtn.addEventListener("click", async () => {
+      try {
+        if ("serviceWorker" in navigator && "PushManager" in window) {
+          const reg = await navigator.serviceWorker.ready;
+          const sub = await reg.pushManager.getSubscription();
+          if (sub) {
+            const json = sub.toJSON();
+            await fetch("{% url 'push_unsubscribe' %}", {
+              method: "POST",
+              headers: {
+                "X-CSRFToken": document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || "",
+                "Content-Type": "application/json",
+                "X-Requested-With": "XMLHttpRequest",
+              },
+              body: JSON.stringify({ endpoint: json.endpoint }),
+              credentials: "same-origin",
+            });
+            await sub.unsubscribe();
+          }
+        }
+        pushStatus.textContent = "This device was removed from reminders.";
+      } catch (error) {
+        pushStatus.textContent = "Could not disable notifications: " + error.message;
+      }
+      renderPermission();
+    });
+
+    renderPermission();
+  })();
+</script>
+{% endblock %}

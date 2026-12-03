@@ -576,13 +576,34 @@ class Notification(models.Model):
         ("overdue", "Overdue"),
         ("system", "System"),
     ]
+    TYPE_CHOICES = [
+        ("task", "Task"),
+        ("todo", "Todo"),
+        ("work", "Work"),
+        ("schedule", "Schedule"),
+        ("system", "System"),
+    ]
+    DELIVERY_CHOICES = [
+        ("in_app", "In-app only"),
+        ("sent", "Push delivered"),
+        ("failed", "Push failed"),
+    ]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
     task = models.ForeignKey(Task, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications")
     kind = models.CharField(max_length=20, choices=KIND_CHOICES, default="reminder")
+    notification_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default="task")
+    related_object_id = models.PositiveIntegerField(null=True, blank=True)
+    reminder_ref = models.CharField(
+        max_length=40, blank=True,
+        help_text="Internal reference used to snooze the source reminder (e.g. wr:12).",
+    )
     title = models.CharField(max_length=200)
     message = models.CharField(max_length=300)
     url = models.CharField(max_length=300, blank=True)
     occurrence_date = models.DateField(null=True, blank=True)
+    scheduled_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    delivery_status = models.CharField(max_length=12, choices=DELIVERY_CHOICES, default="in_app")
     dedupe_key = models.CharField(max_length=160, unique=True, null=True, blank=True)
     is_read = models.BooleanField(default=False)
     is_dismissed = models.BooleanField(default=False)
@@ -590,7 +611,11 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ["is_read", "-created_at"]
-        indexes = [models.Index(fields=["user", "is_read", "is_dismissed"])]
+        indexes = [
+            models.Index(fields=["user", "is_read", "is_dismissed"]),
+            models.Index(fields=["notification_type", "related_object_id"]),
+            models.Index(fields=["scheduled_at"]),
+        ]
 
     def __str__(self):
         return self.title
@@ -602,6 +627,451 @@ class Notification(models.Model):
             "overdue": "bi-exclamation-triangle",
             "system": "bi-info-circle",
         }.get(self.kind, "bi-bell")
+
+    @property
+    def type_label(self):
+        return dict(self.TYPE_CHOICES).get(self.notification_type, self.notification_type.title())
+
+    @property
+    def can_snooze(self):
+        return bool(self.reminder_ref) and self.kind == "reminder"
+
+
+# ---------------------------------------------------------------------------
+# Todo Lists module
+# ---------------------------------------------------------------------------
+TODO_TYPE_CHOICES = [
+    ("individual", "Individual"),
+    ("shared", "Shared"),
+]
+
+WORK_PRIORITY_CHOICES = [
+    ("low", "Low"),
+    ("medium", "Medium"),
+    ("high", "High"),
+    ("critical", "Critical"),
+]
+
+WORK_STATUS_CHOICES = [
+    ("not_started", "Not Started"),
+    ("in_progress", "In Progress"),
+    ("on_hold", "On Hold"),
+    ("completed", "Completed"),
+]
+
+WORK_REMINDER_OFFSETS = [
+    ("1d", "1 day before"),
+    ("6h", "6 hours before"),
+    ("1h", "1 hour before"),
+    ("30m", "30 minutes before"),
+    ("10m", "10 minutes before"),
+    ("due", "At the due time"),
+]
+
+OFFSET_MINUTES = {"1d": 1440, "6h": 360, "1h": 60, "30m": 30, "10m": 10, "due": 0}
+
+EVENT_REPEAT_CHOICES = [
+    ("none", "Does not repeat"),
+    ("daily", "Daily"),
+    ("weekly", "Weekly"),
+    ("monthly", "Monthly"),
+    ("custom", "Custom"),
+]
+
+REMINDER_LEAD_CHOICES = [
+    (0, "At start time"),
+    (5, "5 minutes before"),
+    (10, "10 minutes before"),
+    (15, "15 minutes before"),
+    (30, "30 minutes before"),
+    (60, "1 hour before"),
+    (120, "2 hours before"),
+    (1440, "1 day before"),
+]
+
+
+class Todo(models.Model):
+    """A single to-do item, either private to its creator or shared with both."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="todos")
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    todo_type = models.CharField(max_length=12, choices=TODO_TYPE_CHOICES, default="individual")
+    is_completed = models.BooleanField(default=False)
+    completed_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="completed_todos"
+    )
+    completed_at = models.DateTimeField(null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default="medium")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["is_completed", "due_date", "-created_at"]
+        indexes = [
+            models.Index(fields=["user", "todo_type", "is_completed"]),
+            models.Index(fields=["is_completed", "due_date"]),
+        ]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def is_shared(self):
+        return self.todo_type == "shared"
+
+    @property
+    def type_label(self):
+        return dict(TODO_TYPE_CHOICES).get(self.todo_type, self.todo_type.title())
+
+    @property
+    def priority_label(self):
+        return dict(PRIORITY_CHOICES).get(self.priority, self.priority.title())
+
+    @property
+    def is_overdue(self):
+        return bool(
+            not self.is_completed
+            and self.due_date
+            and self.due_date < timezone.localdate()
+        )
+
+    @staticmethod
+    def visible_to(user):
+        """Todos a user may see: everything they created plus every shared one."""
+        return Todo.objects.filter(models.Q(user=user) | models.Q(todo_type="shared"))
+
+    def can_edit(self, user):
+        return self.user_id == user.id
+
+    def can_complete(self, user):
+        return self.user_id == user.id or self.is_shared
+
+    def mark_completed(self, user):
+        if not self.is_completed:
+            self.is_completed = True
+            self.completed_by = user
+            self.completed_at = timezone.now()
+            self.save(update_fields=["is_completed", "completed_by", "completed_at", "updated_at"])
+            return True
+        return False
+
+    def reopen(self):
+        if self.is_completed:
+            self.is_completed = False
+            self.completed_by = None
+            self.completed_at = None
+            self.save(update_fields=["is_completed", "completed_by", "completed_at", "updated_at"])
+            return True
+        return False
+
+
+class Work(models.Model):
+    """A personal work item with deadlines, progress and reminder policy."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="works")
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    start_date = models.DateField(default=timezone.localdate)
+    due_date = models.DateField(null=True, blank=True)
+    due_time = models.TimeField(null=True, blank=True)
+    priority = models.CharField(max_length=10, choices=WORK_PRIORITY_CHOICES, default="medium")
+    status = models.CharField(max_length=15, choices=WORK_STATUS_CHOICES, default="not_started")
+    progress_percentage = models.PositiveSmallIntegerField(default=0)
+    reminder_offsets = models.CharField(
+        max_length=60,
+        default="1d,6h,1h,30m,10m,due",
+        help_text="Comma-separated reminder offsets before the deadline.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["due_date", "-created_at"]
+        indexes = [
+            models.Index(fields=["user", "status"]),
+            models.Index(fields=["due_date"]),
+        ]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def priority_label(self):
+        return dict(WORK_PRIORITY_CHOICES).get(self.priority, self.priority.title())
+
+    @property
+    def status_label(self):
+        return dict(WORK_STATUS_CHOICES).get(self.status, self.status.replace("_", " ").title())
+
+    @property
+    def offset_list(self):
+        return [item for item in self.reminder_offsets.split(",") if item in OFFSET_MINUTES]
+
+    @property
+    def deadline(self):
+        """Aware datetime of the deadline, or None when no due date is set."""
+        if not self.due_date:
+            return None
+        deadline = datetime.combine(self.due_date, self.due_time or time(23, 59))
+        if timezone.is_naive(deadline):
+            deadline = timezone.make_aware(deadline)
+        return deadline
+
+    @property
+    def is_overdue(self):
+        if self.status == "completed":
+            return False
+        deadline = self.deadline
+        return bool(deadline and deadline < timezone.now())
+
+    @property
+    def is_completed(self):
+        return self.status == "completed"
+
+    @property
+    def due_label(self):
+        if not self.due_date:
+            return "No deadline"
+        label = self.due_date.strftime("%d %b %Y")
+        if self.due_time:
+            label += f" · {self.due_time.strftime('%I:%M %p').lstrip('0')}"
+        return label
+
+    def sync_reminders(self):
+        """Rebuild pending reminder rows so they match the current offsets/deadline."""
+        from django.db import transaction
+
+        deadline = self.deadline
+        with transaction.atomic():
+            self.reminders.all().delete()
+            if not deadline or self.status == "completed":
+                return
+            now = timezone.now()
+            for offset in self.offset_list:
+                reminder_at = deadline - timedelta(minutes=OFFSET_MINUTES[offset])
+                # Skip offsets already in the past so nothing fires retroactively.
+                if reminder_at < now:
+                    continue
+                WorkReminder.objects.create(
+                    work=self,
+                    reminder_at=reminder_at,
+                    reminder_type=offset,
+                    dedupe_key=f"wr:{self.id}:{offset}",
+                )
+
+    def cancel_reminders(self):
+        self.reminders.filter(is_sent=False).update(is_active=False)
+
+
+class WorkReminder(models.Model):
+    """One scheduled nudge for a Work item; snoozable and deduplicated."""
+
+    work = models.ForeignKey(Work, on_delete=models.CASCADE, related_name="reminders")
+    reminder_at = models.DateTimeField()
+    reminder_type = models.CharField(max_length=10, choices=WORK_REMINDER_OFFSETS, default="due")
+    is_sent = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    snooze_count = models.PositiveSmallIntegerField(default=0)
+    dedupe_key = models.CharField(max_length=80, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["reminder_at"]
+        indexes = [
+            models.Index(fields=["is_active", "is_sent", "reminder_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.work_id} · {self.reminder_type} · {self.reminder_at:%d %b %H:%M}"
+
+    @property
+    def offset_label(self):
+        return dict(WORK_REMINDER_OFFSETS).get(self.reminder_type, self.reminder_type)
+
+    def snooze(self, minutes):
+        """Push this reminder forward; a fresh notification will be created later."""
+        self.reminder_at = timezone.now() + timedelta(minutes=minutes)
+        self.is_sent = False
+        self.is_active = True
+        self.snooze_count += 1
+        self.save(update_fields=["reminder_at", "is_sent", "is_active", "snooze_count"])
+
+
+class ScheduleEvent(models.Model):
+    """A personal calendar event on the Schedule page, independent of works."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="schedule_events")
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    event_date = models.DateField(default=timezone.localdate)
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    reminder_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Exact date and time to be reminded (one-time events).",
+    )
+    reminder_minutes_before = models.PositiveSmallIntegerField(
+        null=True, blank=True,
+        choices=REMINDER_LEAD_CHOICES,
+        help_text="Relative reminder used for this event and its repeats.",
+    )
+    repeat_type = models.CharField(max_length=10, choices=EVENT_REPEAT_CHOICES, default="none")
+    repeat_interval = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+        help_text="Used with custom repeat: number of days between occurrences.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["event_date", "start_time"]
+        indexes = [
+            models.Index(fields=["user", "event_date"]),
+            models.Index(fields=["event_date"]),
+        ]
+
+    def __str__(self):
+        return f"{self.title} · {self.event_date:%d %b %Y}"
+
+    @property
+    def is_recurring(self):
+        return self.repeat_type != "none"
+
+    @property
+    def repeat_label(self):
+        return dict(EVENT_REPEAT_CHOICES).get(self.repeat_type, self.repeat_type.title())
+
+    @property
+    def time_range(self):
+        if self.start_time and self.end_time:
+            return (
+                f"{self.start_time.strftime('%I:%M %p').lstrip('0')} – "
+                f"{self.end_time.strftime('%I:%M %p').lstrip('0')}"
+            )
+        if self.start_time:
+            return self.start_time.strftime("%I:%M %p").lstrip("0")
+        return "All day"
+
+    @property
+    def reminder_label(self):
+        if self.reminder_at:
+            return self.reminder_at.strftime("%d %b %Y · %I:%M %p").lstrip("0")
+        if self.reminder_minutes_before is not None:
+            return dict(REMINDER_LEAD_CHOICES).get(
+                self.reminder_minutes_before, f"{self.reminder_minutes_before} min before"
+            )
+        return "No reminder"
+
+    def occurs_on(self, day):
+        if day is None or day < self.event_date:
+            return False
+        if self.repeat_type == "none":
+            return day == self.event_date
+        if self.repeat_type == "daily":
+            return True
+        if self.repeat_type == "weekly":
+            return (day - self.event_date).days % 7 == 0
+        if self.repeat_type == "monthly":
+            return day.day == self.event_date.day
+        if self.repeat_type == "custom":
+            interval = max(1, self.repeat_interval or 1)
+            return (day - self.event_date).days % interval == 0
+        return False
+
+    def occurrence_start(self, day):
+        """Aware datetime when an occurrence starts on ``day``."""
+        base = datetime.combine(day, self.start_time or time(0, 0))
+        if timezone.is_naive(base):
+            base = timezone.make_aware(base)
+        return base
+
+    def reminder_for(self, day):
+        """Reminder datetime for an occurrence, or None when not configured."""
+        if self.reminder_at and not self.is_recurring:
+            return self.reminder_at
+        if self.reminder_minutes_before is not None:
+            return self.occurrence_start(day) - timedelta(minutes=self.reminder_minutes_before)
+        return None
+
+    def sync_reminders(self, horizon_days=30):
+        """Materialise reminder rows for upcoming occurrences (deduplicated)."""
+        from django.db import transaction
+
+        with transaction.atomic():
+            if not self.is_recurring:
+                # One-time events keep a single row; drop stale future rows.
+                self.reminders.all().delete()
+            today = timezone.localdate()
+            horizon = today + timedelta(days=horizon_days)
+            day = max(today, self.event_date)
+            guard = 0
+            while day <= horizon and guard < 400:
+                if self.occurs_on(day):
+                    reminder_at = self.reminder_for(day)
+                    if reminder_at and reminder_at > timezone.now() - timedelta(hours=1):
+                        key = f"sr:{self.id}:{day.isoformat()}"
+                        ScheduleReminder.objects.get_or_create(
+                            dedupe_key=key,
+                            defaults={
+                                "event": self,
+                                "occurrence_date": day,
+                                "reminder_at": reminder_at,
+                            },
+                        )
+                day += timedelta(days=1)
+                guard += 1
+
+
+class ScheduleReminder(models.Model):
+    """A reminder attached to one occurrence of a ScheduleEvent."""
+
+    event = models.ForeignKey(
+        ScheduleEvent, on_delete=models.CASCADE, related_name="reminders"
+    )
+    occurrence_date = models.DateField()
+    reminder_at = models.DateTimeField()
+    reminder_type = models.CharField(max_length=20, default="lead")
+    is_sent = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    snooze_count = models.PositiveSmallIntegerField(default=0)
+    dedupe_key = models.CharField(max_length=80, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["reminder_at"]
+        indexes = [
+            models.Index(fields=["is_active", "is_sent", "reminder_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.event_id} · {self.occurrence_date:%d %b} · {self.reminder_at:%H:%M}"
+
+    def snooze(self, minutes):
+        self.reminder_at = timezone.now() + timedelta(minutes=minutes)
+        self.is_sent = False
+        self.is_active = True
+        self.snooze_count += 1
+        self.save(update_fields=["reminder_at", "is_sent", "is_active", "snooze_count"])
+
+
+class PushSubscription(models.Model):
+    """A Web Push subscription for one browser/device of a user."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="push_subscriptions")
+    endpoint = models.TextField(unique=True)
+    p256dh = models.CharField(max_length=128)
+    auth = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user"])]
+
+    def __str__(self):
+        return f"{self.user.username} · {self.endpoint[:48]}…"
 
 
 def log_feed(actor, action, message, object_type="", object_id=None, target_url=""):

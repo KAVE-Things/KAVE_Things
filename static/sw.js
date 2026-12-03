@@ -1,5 +1,5 @@
-/* KAVE Things service worker – safe static caching only. */
-const CACHE_NAME = "kave-things-v4";
+/* KAVE Things service worker – safe static caching + Web Push. */
+const CACHE_NAME = "kave-things-v5";
 const OFFLINE_URL = "/offline/";
 
 const PRECACHE_URLS = [
@@ -60,4 +60,57 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
+});
+
+/* -------------------------------------------------------------------------
+ * Web Push: deliver reminders from the server scheduler. When a tab of the
+ * app is focused we hand the payload to it for an in-app toast instead of a
+ * duplicate system notification; otherwise we show a device notification.
+ * ---------------------------------------------------------------------- */
+self.addEventListener("push", (event) => {
+  let data = { id: null, title: "KAVE Things", body: "", url: "/notifications/" };
+  if (event.data) {
+    try {
+      data = Object.assign(data, event.data.json());
+    } catch (error) {
+      data.body = event.data.text();
+    }
+  }
+  event.waitUntil(
+    (async () => {
+      const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const focused = clientsList.find((client) => client.focused);
+      if (focused) {
+        focused.postMessage({ type: "kave-notify", id: data.id, title: data.title, body: data.body, url: data.url });
+        return;
+      }
+      await self.registration.showNotification(data.title, {
+        body: data.body,
+        icon: data.icon || "/static/icons/icon-192.png",
+        badge: "/static/icons/favicon-32.png",
+        tag: data.id ? `kave-${data.id}` : "kave-reminder",
+        renotify: true,
+        data: { url: data.url || "/notifications/" },
+      });
+    })()
+  );
+});
+
+/* Clicking a notification opens (or focuses) the app at the right page. */
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || "/notifications/";
+  event.waitUntil(
+    (async () => {
+      const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of clientsList) {
+        if ("focus" in client) {
+          await client.focus();
+          if ("navigate" in client) await client.navigate(targetUrl);
+          return;
+        }
+      }
+      await self.clients.openWindow(targetUrl);
+    })()
+  );
 });
