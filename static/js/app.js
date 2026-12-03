@@ -251,14 +251,40 @@
       }
     }
 
+    function setBadge(badge, next) {
+      if (!badge) return;
+      if (next > 0) badge.textContent = String(next);
+      else badge.remove();
+    }
+
     function updateBell(total, unreadDelta) {
       if (!unreadDelta) return;
-      document.querySelectorAll(".kave-topbar-actions .kave-badge, .kave-nav-badge").forEach((badge) => {
+      const bump = (badge) => {
         const current = parseInt(badge.textContent, 10) || 0;
-        const next = current + unreadDelta;
-        if (next > 0) badge.textContent = String(next);
-        else badge.remove();
-      });
+        setBadge(badge, current + unreadDelta);
+      };
+      // Topbar bell badge (create it if the page rendered with zero unread).
+      let topbarBadge = document.querySelector(".kave-topbar-actions .kave-badge");
+      if (!topbarBadge) {
+        const summary = document.querySelector(".kave-topbar-actions summary");
+        if (summary) {
+          topbarBadge = document.createElement("span");
+          topbarBadge.className = "kave-badge";
+          summary.appendChild(topbarBadge);
+        }
+      }
+      if (topbarBadge) bump(topbarBadge);
+      // Sidebar notifications badge.
+      let navBadge = document.querySelector(".kave-nav-notifications .kave-nav-badge");
+      if (!navBadge) {
+        const link = document.querySelector(".kave-nav-notifications");
+        if (link) {
+          navBadge = document.createElement("span");
+          navBadge.className = "kave-nav-badge";
+          link.appendChild(navBadge);
+        }
+      }
+      if (navBadge) bump(navBadge);
       void total;
     }
 
