@@ -246,7 +246,8 @@ img.kave-logo { object-fit: cover; display: block; }
 .kave-task-check-button:hover .kave-task-checkbox { border-color: var(--kave-purple); box-shadow: 0 0 0 5px rgba(228, 145, 201, 0.28); }
 .kave-task-main { flex: 1; min-width: 0; }
 .kave-task-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.kave-task-title { font-size: 16.5px; margin: 0; overflow-wrap: anywhere; }
+.kave-task-title { font-size: 16.5px; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.kave-tag { flex-shrink: 0; white-space: nowrap; }
 .kave-task-card.is-completed .kave-task-title { text-decoration: line-through; }
 .kave-task-description { color: var(--kave-muted); font-size: 14px; margin: 6px 0 8px; overflow-wrap: anywhere; }
 .kave-task-meta { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -254,6 +255,22 @@ img.kave-logo { object-fit: cover; display: block; }
 .kave-chip-danger { background: #fbe0ea; color: var(--kave-danger); }
 .kave-chip-pink { background: var(--kave-pink); color: var(--kave-navy); }
 .kave-task-actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+
+/* Mobile / small tablet: stack card content above a full-width action row so
+   the status select and buttons never squeeze the title, chips or progress. */
+@media (max-width: 767.98px) {
+  .kave-task-card { flex-wrap: wrap; align-items: flex-start; }
+  .kave-task-check { flex: 0 0 auto; }
+  .kave-task-main { flex: 1 1 0; min-width: 0; }
+  .kave-task-card > .kave-task-actions { flex: 1 0 100%; margin-top: 12px; padding-top: 11px; border-top: 1px solid #f4e9f3; }
+  .kave-task-card > .kave-task-actions > * { flex: 1 1 120px; }
+  .kave-task-card > .kave-task-actions .kave-status-form { flex: 1 0 100%; }
+  .kave-task-card > .kave-task-actions .form-select { width: 100%; min-width: 0; }
+  .kave-task-card > .kave-task-actions .btn { justify-content: center; }
+  .kave-work-progress { margin-top: 8px; }
+  .kave-work-progress .progress { min-width: 0; }
+  .kave-notification-card { flex-wrap: wrap; }
+}
 .kave-tag { border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
 .kave-tag-high { background: #fbe0ea; color: var(--kave-danger); }
 .kave-tag-medium { background: #fdf0dc; color: #a35c13; }
