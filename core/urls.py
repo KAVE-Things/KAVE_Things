@@ -1,8 +1,9 @@
 from django.urls import path
 
-from . import event_views, settings_views, todo_views, views, work_views
+from . import automation_views, event_views, settings_views, todo_views, views, work_views
 
 urlpatterns = [
+    path("automation/run-reminders/", automation_views.run_reminders, name="run_reminders"),
     path("", views.dashboard, name="dashboard"),
     # Tasks (legacy shared to-do list, kept for compatibility)
     path("tasks/", views.task_list, name="task_list"),
