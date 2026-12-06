@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand
 from django.urls import reverse
 from django.utils import timezone
 
-from core.models import Notification, ScheduleReminder, Task, Work, WorkReminder
+from core.models import Notification, ScheduleReminder, Task, Todo, Work, WorkReminder
 from core.push import send_push
 
 # Human phrases for each work reminder offset.
@@ -43,6 +43,7 @@ class Command(BaseCommand):
 
         created_count = 0
         created_count += self._send_task_reminders(now, lookback, dry_run)
+        created_count += self._send_todo_reminders(now, lookback, dry_run)
         created_count += self._send_work_reminders(now, lookback, dry_run)
         created_count += self._send_event_reminders(now, lookback, dry_run)
         created_count += self._send_work_overdue(now, lookback, dry_run)
@@ -147,6 +148,54 @@ class Command(BaseCommand):
             occurrence_date=occurrence_date,
             url=f"{reverse('agenda')}?date={occurrence_date.isoformat()}",
         )
+
+    # ------------------------------------------------------------------
+    # Todo Lists reminders (due today / overdue)
+    # ------------------------------------------------------------------
+    def _send_todo_reminders(self, now, lookback, dry_run):
+        created = 0
+        today = now.date()
+        todos = Todo.objects.filter(
+            is_completed=False, due_date__isnull=False, due_date__lte=today
+        ).select_related("user")
+
+        for todo in todos:
+            if todo.due_date < today:
+                # Only nudge recently overdue todos, same window as works.
+                if today - todo.due_date > timedelta(days=max(1, lookback.days)):
+                    continue
+                kind = "overdue"
+                title = "Todo overdue"
+                message = f"“{todo.title}” was due {todo.due_date:%d %b %Y}."
+                key_base = f"todo-overdue:{todo.id}"
+            else:
+                kind = "reminder"
+                title = "Todo due today"
+                message = f"“{todo.title}” is due today ({todo.due_date:%d %b %Y})."
+                key_base = f"todo-due:{todo.id}"
+
+            # Individual todos notify only their creator; shared todos notify
+            # everyone who can see them.
+            if todo.is_shared:
+                users = list(User.objects.filter(is_active=True))
+            else:
+                users = [todo.user] if todo.user.is_active else []
+
+            for user in users:
+                if self._notify(
+                    key=f"{key_base}:{user.id}",
+                    user=user,
+                    title=title,
+                    message=message,
+                    dry_run=dry_run,
+                    kind=kind,
+                    notification_type="todo",
+                    related_id=todo.id,
+                    occurrence_date=todo.due_date,
+                    url=f"{reverse('todo_list')}?tab={'shared' if todo.is_shared else 'my'}",
+                ):
+                    created += 1
+        return created
 
     # ------------------------------------------------------------------
     # My Works reminders (WorkReminder rows, 1d/6h/1h/30m/10m/at-due)

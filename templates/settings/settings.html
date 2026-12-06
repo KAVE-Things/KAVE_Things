@@ -50,6 +50,19 @@
         {% else %}Web Push keys are not configured yet — run <code>python manage.py generate_vapid_keys</code>.
         {% endif %}
       </small>
+      {% if last_delivery %}
+      <small class="kave-muted" style="display:block;margin-top:6px;">
+        Last reminder delivery:
+        {% if last_delivery.delivery_status == "sent" %}
+          <span class="kave-badge kave-badge-success">sent to device</span>
+        {% elif last_delivery.delivery_status == "failed" %}
+          <span class="kave-badge kave-badge-danger">push failed</span> — check the server error log
+        {% else %}
+          <span class="kave-badge">in-app only</span> — no device registered or push not configured
+        {% endif %}
+        · {{ last_delivery.sent_at|timesince }} ago
+      </small>
+      {% endif %}
     </div>
     <hr>
     <ul class="kave-event-list">

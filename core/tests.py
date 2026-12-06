@@ -3,7 +3,7 @@ import json
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -751,6 +751,7 @@ class ModuleReminderTests(TestCase):
             Notification.objects.filter(dedupe_key=f"work-overdue:{overdue_work.pk}").count(), 1
         )
 
+    @override_settings(VAPID_PUBLIC_KEY="", VAPID_PRIVATE_KEY="")
     def test_push_subscribe_requires_vapid_keys(self):
         self.client.force_login(self.user1)
         payload = {
@@ -782,3 +783,164 @@ class ModuleReminderTests(TestCase):
         data = response.json()
         self.assertEqual(len(data["notifications"]), 1)
         self.assertEqual(data["notifications"][0]["type"], "work")
+
+
+class TodoReminderTests(TestCase):
+    """Todo due/overdue notifications and their presence on the inbox page."""
+
+    def setUp(self):
+        from django.core.management import call_command
+
+        self.call_command = call_command
+        self.user1 = User.objects.create_user("kave1", "kave1@example.com", "KaveThings#2026")
+        self.user2 = User.objects.create_user("kave2", "kave2@example.com", "KaveThings#2027")
+
+    def test_due_today_todo_notifies_owner_once(self):
+        todo = Todo.objects.create(
+            user=self.user1, title="Buy milk", due_date=timezone.localdate(), priority="high"
+        )
+        self.call_command("send_reminders")
+
+        notification = Notification.objects.filter(
+            dedupe_key=f"todo-due:{todo.pk}:{self.user1.pk}"
+        ).first()
+        self.assertIsNotNone(notification)
+        self.assertEqual(notification.notification_type, "todo")
+        self.assertEqual(notification.kind, "reminder")
+        self.assertEqual(notification.user, self.user1)
+        self.assertIn("due today", notification.message)
+
+        # Idempotent on the next run.
+        self.call_command("send_reminders")
+        self.assertEqual(Notification.objects.filter(dedupe_key__startswith=f"todo-due:{todo.pk}:").count(), 1)
+
+    def test_overdue_todo_notifies_and_shared_todo_notifies_both(self):
+        overdue = Todo.objects.create(
+            user=self.user1, title="Old chore", due_date=timezone.localdate() - timedelta(days=1)
+        )
+        shared = Todo.objects.create(
+            user=self.user1, title="Pack bags", todo_type="shared", due_date=timezone.localdate()
+        )
+        self.call_command("send_reminders")
+
+        overdue_note = Notification.objects.filter(
+            dedupe_key=f"todo-overdue:{overdue.pk}:{self.user1.pk}"
+        ).first()
+        self.assertIsNotNone(overdue_note)
+        self.assertEqual(overdue_note.kind, "overdue")
+
+        # Shared todos are visible to both members, so both get notified.
+        self.assertEqual(
+            Notification.objects.filter(dedupe_key__startswith=f"todo-due:{shared.pk}:").count(), 2
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                dedupe_key=f"todo-due:{shared.pk}:{self.user2.pk}", user=self.user2
+            ).exists()
+        )
+
+    def test_completed_todo_is_not_notified_and_toggle_clears_notices(self):
+        done = Todo.objects.create(user=self.user1, title="Done item", due_date=timezone.localdate())
+        done.mark_completed(self.user1)
+        pending = Todo.objects.create(user=self.user1, title="Pending item", due_date=timezone.localdate())
+        self.call_command("send_reminders")
+
+        self.assertFalse(Notification.objects.filter(dedupe_key__startswith=f"todo-due:{done.pk}:").exists())
+        self.assertTrue(Notification.objects.filter(dedupe_key__startswith=f"todo-due:{pending.pk}:").exists())
+
+        # Completing the pending todo marks its open notices read.
+        self.client.force_login(self.user1)
+        self.client.post(reverse("todo_toggle", args=[pending.pk]), HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        pending.refresh_from_db()
+        self.assertTrue(pending.is_completed)
+        self.assertTrue(
+            Notification.objects.filter(
+                notification_type="todo", related_object_id=pending.pk, is_read=True
+            ).exists()
+        )
+
+    def test_notification_page_renders_todo_and_schedule_notices(self):
+        Notification.objects.create(
+            user=self.user1,
+            kind="reminder",
+            notification_type="todo",
+            title="Todo due today",
+            message="“Buy milk” is due today.",
+            dedupe_key="inbox-todo-1",
+        )
+        Notification.objects.create(
+            user=self.user1,
+            kind="reminder",
+            notification_type="schedule",
+            title="Event reminder",
+            message="“Anniversary dinner” on Sun, 14 Dec.",
+            dedupe_key="inbox-schedule-1",
+        )
+        self.client.force_login(self.user1)
+        response = self.client.get(reverse("notifications"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn("Todo due today", content)
+        self.assertIn("Event reminder", content)
+        self.assertIn("Todo", content)
+        self.assertIn("Schedule", content)
+
+
+class PushDeliveryTests(TestCase):
+    """VAPID claim formatting, delivery status surfacing and check_push."""
+
+    def setUp(self):
+        from django.core.management import call_command
+
+        self.call_command = call_command
+        self.user = User.objects.create_user("pushuser", "push@example.com", "KaveThings#2026")
+        PushSubscription.objects.create(
+            user=self.user,
+            endpoint="https://fcm.googleapis.com/fcm/send/abc",
+            p256dh="p256dh-key",
+            auth="auth-key",
+        )
+
+    def test_vapid_claim_is_prefixed_with_mailto(self):
+        from unittest.mock import patch
+
+        from core.push import send_push
+
+        with self.settings(
+            VAPID_PUBLIC_KEY="pub", VAPID_PRIVATE_KEY="priv", VAPID_CLAIM_EMAIL="admin@kave.local"
+        ):
+            with patch("pywebpush.webpush") as mock_webpush:
+                status = send_push(self.user, "Title", "Body")
+
+        self.assertEqual(status, "sent")
+        claims = mock_webpush.call_args.kwargs["vapid_claims"]
+        self.assertEqual(claims["sub"], "mailto:admin@kave.local")
+
+    def test_check_push_reports_configuration_and_devices(self):
+        from io import StringIO
+
+        buf = StringIO()
+        self.call_command("check_push", stdout=buf)
+        output = buf.getvalue()
+        self.assertIn("VAPID keys", output)
+        self.assertIn("pushuser", output)
+        self.assertIn("fcm.googleapis.com", output)
+        self.assertIn("Bottom line", output)
+
+    def test_settings_page_shows_last_delivery_status(self):
+        Notification.objects.create(
+            user=self.user,
+            kind="reminder",
+            notification_type="work",
+            title="Work reminder",
+            message="Due soon",
+            delivery_status="failed",
+            sent_at=timezone.now(),
+            dedupe_key="delivery-1",
+        )
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("settings"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn("Last reminder delivery", content)
+        self.assertIn("push failed", content)

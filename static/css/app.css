@@ -91,7 +91,7 @@ button, input, select, textarea { font: inherit; }
   border-bottom: 1px solid #e7d3e4;
 }
 .kave-topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.kave-today { font-size: 13px; color: var(--kave-muted); font-weight: 600; }
+.kave-today { font-size: 13px; color: var(--kave-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .kave-topbar-actions { display: flex; align-items: center; gap: 8px; }
 .kave-icon-button {
   border: 0; background: #fff; color: var(--kave-navy); width: 42px; height: 42px;
@@ -246,7 +246,8 @@ img.kave-logo { object-fit: cover; display: block; }
 .kave-task-check-button:hover .kave-task-checkbox { border-color: var(--kave-purple); box-shadow: 0 0 0 5px rgba(228, 145, 201, 0.28); }
 .kave-task-main { flex: 1; min-width: 0; }
 .kave-task-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.kave-task-title { font-size: 16.5px; margin: 0; overflow-wrap: anywhere; }
+.kave-task-title { font-size: 16.5px; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.kave-tag { flex-shrink: 0; white-space: nowrap; }
 .kave-task-card.is-completed .kave-task-title { text-decoration: line-through; }
 .kave-task-description { color: var(--kave-muted); font-size: 14px; margin: 6px 0 8px; overflow-wrap: anywhere; }
 .kave-task-meta { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -254,6 +255,31 @@ img.kave-logo { object-fit: cover; display: block; }
 .kave-chip-danger { background: #fbe0ea; color: var(--kave-danger); }
 .kave-chip-pink { background: var(--kave-pink); color: var(--kave-navy); }
 .kave-task-actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+
+/* Mobile / small tablet: stack card content above a full-width action row so
+   the status select and buttons never squeeze the title, chips or progress. */
+@media (max-width: 767.98px) {
+  .kave-task-card { flex-wrap: wrap; align-items: flex-start; }
+  .kave-task-check { flex: 0 0 auto; }
+  .kave-task-main { flex: 1 1 0; min-width: 0; }
+  .kave-task-card > .kave-task-actions { flex: 1 0 100%; margin-top: 12px; padding-top: 11px; border-top: 1px solid #f4e9f3; }
+  .kave-task-card > .kave-task-actions > * { flex: 1 1 120px; }
+  .kave-task-card > .kave-task-actions .kave-status-form { flex: 1 0 100%; }
+  .kave-task-card > .kave-task-actions .form-select { width: 100%; min-width: 0; }
+  .kave-task-card > .kave-task-actions .btn { justify-content: center; }
+  .kave-work-progress { margin-top: 8px; }
+  .kave-work-progress .progress { min-width: 0; }
+  /* Notification inbox cards: icon + copy share the first line, the action
+     buttons get their own full-width row below the message. */
+  .kave-notification-card { flex-wrap: wrap; align-items: flex-start; }
+  .kave-notification-card .kave-event-copy { flex: 1 1 0; min-width: 0; }
+  .kave-notification-card .kave-task-actions { flex: 1 0 100%; margin-left: 0; margin-top: 12px; padding-top: 11px; border-top: 1px solid #f4e9f3; }
+  .kave-notification-card .kave-task-actions > * { flex: 1 1 120px; }
+  .kave-notification-card .kave-task-actions form { display: flex; }
+  .kave-notification-card .kave-task-actions .btn { width: 100%; justify-content: center; }
+}
+/* The full date string has no room next to bell + avatar on phones. */
+@media (max-width: 575.98px) { .kave-today { display: none; } }
 .kave-tag { border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
 .kave-tag-high { background: #fbe0ea; color: var(--kave-danger); }
 .kave-tag-medium { background: #fdf0dc; color: #a35c13; }
@@ -433,6 +459,16 @@ img.kave-logo { object-fit: cover; display: block; }
 .kave-toast strong { display: block; font-size: 13.5px; color: var(--kave-navy); }
 .kave-toast small { display: block; color: var(--kave-muted); overflow-wrap: anywhere; }
 @keyframes kave-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+/* Mobile popup overrides — must stay after the base rules above so the
+   media queries win the cascade. */
+@media (max-width: 767.98px) {
+  /* Bell dropdown: pin to the viewport so it can never hang off the left
+     edge of a narrow phone, and cap its height so it can't fill the screen. */
+  .kave-notification-pop { position: fixed; top: 70px; right: 14px; left: auto; max-height: min(70vh, 460px); overflow-y: auto; }
+  /* Toasts sit below the sticky topbar instead of covering bell + avatar. */
+  .kave-toast-stack { top: 74px; left: 14px; right: 14px; width: auto; }
+}
 
 /* Settings push panel */
 .kave-settings-panel hr { margin: 16px 0; border-color: #f0e4ef; }

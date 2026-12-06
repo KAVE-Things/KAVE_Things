@@ -146,6 +146,10 @@ def todo_toggle(request, pk):
     if todo.is_completed:
         todo.reopen()
         completed = False
+        # The todo is pending again: bring its open reminders back to unread.
+        Notification.objects.filter(
+            notification_type="todo", related_object_id=todo.id, is_read=True, is_dismissed=False
+        ).update(is_read=False)
     else:
         todo.mark_completed(request.user)
         completed = True

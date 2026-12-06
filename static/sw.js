@@ -1,5 +1,5 @@
 /* KAVE Things service worker – safe static caching + Web Push. */
-const CACHE_NAME = "kave-things-v5";
+const CACHE_NAME = "kave-things-v6";
 const OFFLINE_URL = "/offline/";
 
 const PRECACHE_URLS = [

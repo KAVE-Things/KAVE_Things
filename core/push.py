@@ -55,6 +55,11 @@ def send_push(user, title, body, url="", nid=None):
         }
     )
     delivered = 0
+    # RFC 8292 requires the VAPID "sub" claim to be a mailto: or URL — some
+    # push services (FCM included) reject anything else with a 401.
+    claim = getattr(settings, "VAPID_CLAIM_EMAIL", "admin@kave.local")
+    if not claim.startswith(("mailto:", "http://", "https://")):
+        claim = f"mailto:{claim}"
     for subscription in subscriptions:
         try:
             webpush(
@@ -64,7 +69,7 @@ def send_push(user, title, body, url="", nid=None):
                 },
                 data=payload,
                 vapid_private_key=settings.VAPID_PRIVATE_KEY,
-                vapid_claims={"sub": getattr(settings, "VAPID_CLAIM_EMAIL", "admin@kave.local")},
+                vapid_claims={"sub": claim},
             )
             delivered += 1
         except WebPushException as exc:
