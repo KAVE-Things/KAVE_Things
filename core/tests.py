@@ -784,6 +784,67 @@ class ModuleReminderTests(TestCase):
         self.assertEqual(len(data["notifications"]), 1)
         self.assertEqual(data["notifications"][0]["type"], "work")
 
+    def test_poll_runs_reminder_scheduler(self):
+        """An open tab's poll must raise due reminders without any cron task."""
+        from django.core.cache import cache
+
+        cache.clear()
+        Todo.objects.create(
+            user=self.user1,
+            title="Poll-triggered todo",
+            due_date=timezone.localdate(),
+            priority="high",
+        )
+        self.client.force_login(self.user1)
+        response = self.client.get(reverse("notification_poll"), {"since": "0"})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.user1, title__icontains="Todo due"
+            ).exists(),
+            "poll endpoint should have run send_reminders",
+        )
+        cache.clear()
+
+    def test_poll_scheduler_is_throttled(self):
+        """The reminder command runs at most once per throttle window."""
+        from unittest.mock import patch
+
+        from django.core.cache import cache
+
+        from core.settings_views import POLL_SCHEDULER_INTERVAL, _run_reminders_if_due
+
+        cache.clear()
+        with patch("core.settings_views.call_command") as mock_cmd:
+            _run_reminders_if_due()
+            _run_reminders_if_due()
+            _run_reminders_if_due()
+        self.assertEqual(mock_cmd.call_count, 1)
+
+        # Expire the throttle window and confirm it fires again.
+        cache.delete("kave:reminder-scheduler:last-run")
+        with patch("core.settings_views.call_command") as mock_cmd:
+            _run_reminders_if_due()
+        self.assertEqual(mock_cmd.call_count, 1)
+        self.assertGreater(POLL_SCHEDULER_INTERVAL, 0)
+        cache.clear()
+
+    def test_poll_scheduler_failure_does_not_break_poll(self):
+        """A scheduler crash must degrade to a normal (empty) poll response."""
+        from unittest.mock import patch
+
+        from django.core.cache import cache
+
+        cache.clear()
+        self.client.force_login(self.user1)
+        with patch(
+            "core.settings_views.call_command", side_effect=RuntimeError("boom")
+        ):
+            response = self.client.get(reverse("notification_poll"), {"since": "0"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["notifications"], [])
+        cache.clear()
+
 
 class TodoReminderTests(TestCase):
     """Todo due/overdue notifications and their presence on the inbox page."""

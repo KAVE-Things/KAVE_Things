@@ -1,14 +1,20 @@
 """Settings page plus Web Push subscription and notification API endpoints."""
+import io
 import json
+import logging
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
+from django.core.management import call_command
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+
+logger = logging.getLogger(__name__)
 
 from .models import (
     Notification,
@@ -105,9 +111,29 @@ def push_unsubscribe(request):
 # ---------------------------------------------------------------------------
 # Foreground notification polling
 # ---------------------------------------------------------------------------
+# The deployed site has no external scheduler (PythonAnywhere scheduled task);
+# instead, any open tab's poll runs the reminder command itself, throttled to
+# once a minute. send_reminders is idempotent (dedupe keys), so even if two
+# requests race past the throttle, no duplicate notifications are created.
+POLL_SCHEDULER_INTERVAL = 60  # seconds
+
+
+def _run_reminders_if_due():
+    """Run ``send_reminders`` at most once per POLL_SCHEDULER_INTERVAL."""
+    lock_key = "kave:reminder-scheduler:last-run"
+    # cache.add is atomic: only one caller wins the throttle window.
+    if not cache.add(lock_key, timezone.now().timestamp(), POLL_SCHEDULER_INTERVAL):
+        return
+    try:
+        call_command("send_reminders", stdout=io.StringIO(), stderr=io.StringIO())
+    except Exception:  # pragma: no cover - defensive: never break the poll
+        logger.exception("send_reminders failed inside notification poll")
+
+
 @login_required
 def notification_poll(request):
     """Return notifications created since ``?since`` for foreground display."""
+    _run_reminders_if_due()
     since_id = request.GET.get("since", "0")
     try:
         since_id = int(since_id)
