@@ -102,6 +102,30 @@ Notes:
   does not need to be open. Delivery status (`sent` / `failed` / `in_app`) is stored
   on each notification row.
 
+### Verify push end-to-end (after deploying)
+
+Run the built-in health check on the server console:
+
+```bash
+python manage.py check_push
+```
+
+It reports VAPID configuration, `pywebpush` availability, every registered
+device, delivery history and a bottom-line verdict with the exact fix.
+
+Quick checklist when the phone shows nothing:
+
+1. `check_push` says **VAPID keys: configured** — otherwise run
+   `generate_vapid_keys --write` and restart.
+2. The phone has **1 device registered** — open Settings on the phone and tap
+   *Enable notifications* (permission must be `granted`, not `denied`).
+3. Settings shows **Last reminder delivery: sent to device**. `push failed`
+   means the server error log has a `Push delivery failed` entry with the reason.
+4. **iPhone/iPad:** Safari only delivers Web Push to sites installed to the
+   Home Screen (Share → *Add to Home Screen*). Android Chrome/Edge works in a
+   normal tab.
+5. Wait for the next `send_reminders` scheduled run (a few minutes).
+
 ## Production Notes
 
 - Use Django password hashing and secure sessions.

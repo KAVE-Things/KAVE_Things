@@ -884,3 +884,63 @@ class TodoReminderTests(TestCase):
         self.assertIn("Event reminder", content)
         self.assertIn("Todo", content)
         self.assertIn("Schedule", content)
+
+
+class PushDeliveryTests(TestCase):
+    """VAPID claim formatting, delivery status surfacing and check_push."""
+
+    def setUp(self):
+        from django.core.management import call_command
+
+        self.call_command = call_command
+        self.user = User.objects.create_user("pushuser", "push@example.com", "KaveThings#2026")
+        PushSubscription.objects.create(
+            user=self.user,
+            endpoint="https://fcm.googleapis.com/fcm/send/abc",
+            p256dh="p256dh-key",
+            auth="auth-key",
+        )
+
+    def test_vapid_claim_is_prefixed_with_mailto(self):
+        from unittest.mock import patch
+
+        from core.push import send_push
+
+        with self.settings(
+            VAPID_PUBLIC_KEY="pub", VAPID_PRIVATE_KEY="priv", VAPID_CLAIM_EMAIL="admin@kave.local"
+        ):
+            with patch("pywebpush.webpush") as mock_webpush:
+                status = send_push(self.user, "Title", "Body")
+
+        self.assertEqual(status, "sent")
+        claims = mock_webpush.call_args.kwargs["vapid_claims"]
+        self.assertEqual(claims["sub"], "mailto:admin@kave.local")
+
+    def test_check_push_reports_configuration_and_devices(self):
+        from io import StringIO
+
+        buf = StringIO()
+        self.call_command("check_push", stdout=buf)
+        output = buf.getvalue()
+        self.assertIn("VAPID keys", output)
+        self.assertIn("pushuser", output)
+        self.assertIn("fcm.googleapis.com", output)
+        self.assertIn("Bottom line", output)
+
+    def test_settings_page_shows_last_delivery_status(self):
+        Notification.objects.create(
+            user=self.user,
+            kind="reminder",
+            notification_type="work",
+            title="Work reminder",
+            message="Due soon",
+            delivery_status="failed",
+            sent_at=timezone.now(),
+            dedupe_key="delivery-1",
+        )
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("settings"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn("Last reminder delivery", content)
+        self.assertIn("push failed", content)

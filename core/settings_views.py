@@ -45,6 +45,13 @@ def settings_page(request):
         "vapid_public_key": getattr(settings, "VAPID_PUBLIC_KEY", ""),
         "push_configured": bool(getattr(settings, "VAPID_PUBLIC_KEY", "")),
         "subscription_count": PushSubscription.objects.filter(user=request.user).count(),
+        "last_delivery": (
+            Notification.objects.filter(
+                user=request.user, delivery_status__in=("sent", "failed")
+            )
+            .order_by("-pk")
+            .first()
+        ),
         "unread_count": Notification.objects.filter(
             user=request.user, is_read=False, is_dismissed=False
         ).count(),
