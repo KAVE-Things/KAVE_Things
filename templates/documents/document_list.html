@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Document Vault · KAVE Things{% endblock %}
+{% block nav_documents %}active{% endblock %}
+{% block data_page %}documents{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Private file storage</p>
+    <h1>Document Vault</h1>
+    <p class="kave-muted">Store, organize, preview and securely share your important documents.</p>
+  </div>
+  <a class="btn btn-kave" href="{% url 'document_upload' %}"><i class="bi bi-cloud-arrow-up"></i> Upload Documents</a>
+</section>
+
+<form class="kave-filter-bar" method="get">
+  <div class="kave-field kave-filter-search">
+    <label for="document-search">Search documents</label>
+    <input id="document-search" class="form-control" type="search" name="q" value="{{ q }}" placeholder="Title or filename">
+  </div>
+  <div class="kave-field">
+    <label for="document-category">Category</label>
+    <select id="document-category" class="form-select" name="category">
+      <option value="">All categories</option>
+      {% for category in categories %}
+        <option value="{{ category.id }}" {% if category_id == category.id|stringformat:'s' %}selected{% endif %}>{{ category.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="kave-field">
+    <label for="document-sort">Sort by</label>
+    <select id="document-sort" class="form-select" name="sort">
+      <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Newest upload</option>
+      <option value="oldest" {% if sort == 'oldest' %}selected{% endif %}>Oldest upload</option>
+      <option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option>
+    </select>
+  </div>
+  <button class="btn btn-kave-outline" type="submit"><i class="bi bi-funnel"></i> Apply</button>
+</form>
+
+{% if documents %}
+<section class="kave-document-grid">
+  {% for document in documents %}
+    <article class="kave-card kave-document-card">
+      <div class="kave-document-icon"><i class="bi {{ document.file_icon }}"></i></div>
+      <div class="kave-document-main">
+        <div class="kave-document-title-row">
+          <div>
+            <h2><a href="{% url 'document_detail' document.id %}">{{ document.title }}</a></h2>
+            <p class="kave-muted">{{ document.original_filename }}</p>
+          </div>
+          <span class="kave-badge">{{ document.file_extension|upper }}</span>
+        </div>
+        <div class="kave-document-meta">
+          <span><i class="bi bi-tag"></i> {{ document.category.name }}</span>
+          <span><i class="bi bi-hdd"></i> {{ document.file_size_label }}</span>
+          <span><i class="bi bi-calendar3"></i> {{ document.created_at|date:"M j, Y" }}</span>
+        </div>
+        {% if document.expiry_date %}
+          <p class="kave-expiry kave-expiry-{{ document.expiry_status }}">
+            <i class="bi bi-clock-history"></i>
+            {% if document.expiry_status == 'expired' %}Expired{% elif document.expiry_status == 'upcoming' %}Expires soon{% else %}Expires{% endif %}
+            · {{ document.expiry_date|date:"M j, Y" }}
+          </p>
+        {% endif %}
+        <div class="kave-task-actions">
+          <a class="btn btn-kave-outline btn-sm" href="{% url 'document_detail' document.id %}"><i class="bi bi-eye"></i> View</a>
+          <a class="btn btn-kave-outline btn-sm" href="{% url 'document_download' document.id %}"><i class="bi bi-download"></i> Download</a>
+          <a class="btn btn-kave-ghost btn-sm" href="{% url 'document_share' document.id %}"><i class="bi bi-share"></i> Share</a>
+        </div>
+      </div>
+    </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="kave-empty">No documents match this view. Upload your first document to begin.</div>
+{% endif %}
+{% endblock %}

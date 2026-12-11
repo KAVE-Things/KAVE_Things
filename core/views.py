@@ -1,4 +1,4 @@
-import json
+import mimetypes
 from datetime import timedelta
 from pathlib import Path
 
@@ -18,7 +18,15 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from .forms import ActivityForm, ImageForm, KaveAuthenticationForm, ProfileForm, ScheduleForm, TaskForm
+from .forms import (
+    ActivityForm,
+    ImageEditForm,
+    ImageForm,
+    KaveAuthenticationForm,
+    ProfileForm,
+    ScheduleForm,
+    TaskForm,
+)
 from .models import (
     ActivityFeed,
     ActivityImage,
@@ -26,6 +34,7 @@ from .models import (
     Notification,
     Task,
     TaskOccurrenceCompletion,
+    UserProfile,
     log_feed,
 )
 from .utils import (
@@ -384,20 +393,46 @@ def activity_delete(request, pk):
 # ---------------------------------------------------------------------------
 @login_required
 def gallery(request):
-    scope = request.GET.get("scope", "all")
+    scope = request.GET.get("scope", "mine")
+    query = request.GET.get("q", "").strip()
+    sort = request.GET.get("sort", "newest")
+    if scope not in {"mine", "shared"}:
+        scope = "mine"
+
     images = ActivityImage.objects.select_related("user", "user__profile")
     if scope == "mine":
         images = images.filter(user=request.user)
+    else:
+        images = images.filter(
+            shared_access__recipient=request.user,
+            shared_access__is_active=True,
+        ).distinct()
+    if query:
+        images = images.filter(
+            Q(caption__icontains=query) | Q(description__icontains=query)
+        )
+    if sort == "oldest":
+        images = images.order_by("created_at")
+    elif sort == "name":
+        images = images.order_by("caption")
+    else:
+        images = images.order_by("-created_at")
     paginator = Paginator(images, 12)
     page_obj = paginator.get_page(request.GET.get("page"))
     context = {
         "page_obj": page_obj,
         "images": page_obj.object_list,
         "scope": scope,
+        "q": query,
+        "sort": sort,
         "page_title": "Image Gallery",
         "active_page": "gallery",
         "total_images": images.count(),
         "mine_count": ActivityImage.objects.filter(user=request.user).count(),
+        "shared_count": ActivityImage.objects.filter(
+            shared_access__recipient=request.user,
+            shared_access__is_active=True,
+        ).distinct().count(),
     }
     return render(request, "gallery/gallery.html", context)
 
@@ -405,6 +440,40 @@ def gallery(request):
 @login_required
 def image_upload(request):
     form = ImageForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        uploads = request.FILES.getlist("images")
+        captions = request.POST.getlist("captions")
+        created = []
+        errors = []
+        for index, upload in enumerate(uploads):
+            caption = captions[index].strip() if index < len(captions) else ""
+            if not caption:
+                caption = Path(upload.name).stem
+            upload_form = ImageForm(
+                {
+                    "caption": caption,
+                    "description": request.POST.get("description", ""),
+                },
+                {"image": upload},
+            )
+            if not upload_form.is_valid():
+                errors.append({"filename": upload.name, "errors": upload_form.errors.get_json_data()})
+                continue
+            image = upload_form.save(commit=False)
+            image.user = request.user
+            image.save()
+            log_feed(
+                request.user,
+                "image_uploaded",
+                f"shared a new photo{f' – “{image.caption}”' if image.caption else ''}",
+                "image",
+                image.id,
+                reverse("gallery"),
+            )
+            created.append({"id": image.pk, "caption": image.caption})
+        status = 207 if created and errors else 201 if created else 400
+        return JsonResponse({"created": created, "errors": errors}, status=status)
+
     if request.method == "POST" and form.is_valid():
         image = form.save(commit=False)
         image.user = request.user
@@ -433,11 +502,15 @@ def image_upload(request):
 @login_required
 def image_detail(request, pk):
     image = get_object_or_404(ActivityImage.objects.select_related("user", "user__profile"), pk=pk)
+    if not image.user_can_view(request.user):
+        raise Http404("Image not found.")
     return render(
         request,
         "gallery/detail.html",
         {
             "image": image,
+            "is_owner": image.user_id == request.user.id,
+            "can_download": image.user_can_download(request.user),
             "page_title": image.caption or "Activity Image",
             "active_page": "gallery",
         },
@@ -447,10 +520,7 @@ def image_detail(request, pk):
 @require_POST
 @login_required
 def image_delete(request, pk):
-    image = get_object_or_404(ActivityImage, pk=pk)
-    if not image.user_can_delete(request.user):
-        messages.error(request, "You can only delete your own photos.")
-        return redirect("gallery")
+    image = get_object_or_404(ActivityImage, pk=pk, user=request.user)
     caption = image.caption
     log_feed(
         request.user,
@@ -463,6 +533,88 @@ def image_delete(request, pk):
     image.delete()
     messages.success(request, "Photo removed.")
     return redirect("gallery")
+
+
+@login_required
+def image_edit(request, pk):
+    image = get_object_or_404(ActivityImage, pk=pk, user=request.user)
+    form = ImageEditForm(request.POST or None, instance=image)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Photo details updated.")
+        return redirect("image_detail", pk=image.pk)
+    return render(
+        request,
+        "gallery/edit.html",
+        {
+            "form": form,
+            "image": image,
+            "page_title": "Edit Photo",
+            "active_page": "gallery",
+        },
+    )
+
+
+def _image_file_response(image, *, download):
+    try:
+        file_handle = image.image.open("rb")
+    except (OSError, ValueError):
+        raise Http404("Image file not found.")
+    content_type = mimetypes.guess_type(image.image.name)[0] or "application/octet-stream"
+    filename = image.image.name.rsplit("/", 1)[-1]
+    return FileResponse(
+        file_handle,
+        as_attachment=download,
+        filename=filename,
+        content_type=content_type,
+    )
+
+
+@login_required
+def image_preview(request, pk):
+    image = get_object_or_404(ActivityImage, pk=pk)
+    if not image.user_can_view(request.user):
+        raise Http404("Image not found.")
+    return _image_file_response(image, download=False)
+
+
+@login_required
+def image_thumbnail(request, pk):
+    image = get_object_or_404(ActivityImage, pk=pk)
+    if not image.user_can_view(request.user):
+        raise Http404("Image not found.")
+    if image.thumbnail:
+        try:
+            file_handle = image.thumbnail.open("rb")
+        except (OSError, ValueError):
+            raise Http404("Thumbnail not found.")
+        return FileResponse(
+            file_handle,
+            filename=image.thumbnail.name.rsplit("/", 1)[-1],
+            content_type="image/jpeg",
+        )
+    return _image_file_response(image, download=False)
+
+
+@login_required
+def image_download(request, pk):
+    image = get_object_or_404(ActivityImage, pk=pk)
+    if not image.user_can_download(request.user):
+        raise Http404("Image not found.")
+    return _image_file_response(image, download=True)
+
+
+@login_required
+def profile_avatar(request, pk):
+    profile = get_object_or_404(UserProfile.objects.select_related("user"), user_id=pk)
+    if not profile.avatar:
+        raise Http404("Avatar not found.")
+    try:
+        file_handle = profile.avatar.open("rb")
+    except (OSError, ValueError):
+        raise Http404("Avatar file not found.")
+    content_type = mimetypes.guess_type(profile.avatar.name)[0] or "application/octet-stream"
+    return FileResponse(file_handle, filename=profile.avatar.name.rsplit("/", 1)[-1], content_type=content_type)
 
 
 # ---------------------------------------------------------------------------

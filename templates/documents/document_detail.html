@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ document.title }} · KAVE Things{% endblock %}
+{% block nav_documents %}active{% endblock %}
+{% block data_page %}documents{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">{{ document.category.name }}</p>
+    <h1>{{ document.title }}</h1>
+    <p class="kave-muted">Uploaded {{ document.created_at|date:"M j, Y H:i" }} · {{ document.file_size_label }}</p>
+  </div>
+  <div class="kave-task-actions">
+    <a class="btn btn-kave-outline" href="{% url 'document_list' %}"><i class="bi bi-arrow-left"></i> Vault</a>
+    {% if can_download %}
+      <a class="btn btn-kave" href="{% url 'document_download' document.id %}"><i class="bi bi-download"></i> Download</a>
+    {% endif %}
+  </div>
+</section>
+
+<div class="kave-grid-2 kave-document-detail-grid">
+  <section class="kave-card kave-document-preview">
+    {% if document.file_extension == 'pdf' %}
+      <iframe src="{% url 'document_preview' document.id %}" title="{{ document.title }}"></iframe>
+    {% elif document.file_extension == 'jpg' or document.file_extension == 'jpeg' or document.file_extension == 'png' %}
+      <img src="{% url 'document_preview' document.id %}" alt="{{ document.title }}">
+    {% else %}
+      <div class="kave-empty"><i class="bi {{ document.file_icon }}"></i><p>Preview is unavailable for this file type. Download it to open it.</p></div>
+    {% endif %}
+  </section>
+  <section class="kave-card">
+    <header class="kave-card-header"><h2>Document details</h2></header>
+    <dl class="kave-detail-list">
+      <div><dt>File</dt><dd>{{ document.original_filename }}</dd></div>
+      <div><dt>Type</dt><dd>{{ document.file_extension|upper }}</dd></div>
+      <div><dt>Size</dt><dd>{{ document.file_size_label }}</dd></div>
+      <div><dt>Category</dt><dd>{{ document.category.name }}</dd></div>
+      <div><dt>Owner</dt><dd>{{ document.owner.profile.name }}</dd></div>
+      {% if document.expiry_date %}
+        <div><dt>Expiry</dt><dd class="kave-expiry kave-expiry-{{ document.expiry_status }}">{{ document.expiry_date|date:"M j, Y" }}</dd></div>
+      {% endif %}
+    </dl>
+    {% if document.description %}<p>{{ document.description }}</p>{% endif %}
+    {% if is_owner %}
+      <div class="kave-task-actions">
+        <a class="btn btn-kave-outline" href="{% url 'document_edit' document.id %}"><i class="bi bi-pencil"></i> Edit / Replace</a>
+        <a class="btn btn-kave-ghost" href="{% url 'document_share' document.id %}"><i class="bi bi-share"></i> Manage Sharing</a>
+        <form method="post" action="{% url 'document_delete' document.id %}" data-confirm="Delete this document permanently?">
+          {% csrf_token %}
+          <button class="btn btn-kave-ghost-danger" type="submit"><i class="bi bi-trash3"></i> Delete</button>
+        </form>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -17,7 +17,9 @@ KAVE Things is a mobile-first, Django-based shared productivity and daily activi
 - Scheduler (legacy task calendar) with monthly, weekly and daily views, recurring events, conflict warnings and daily agenda under `/calendar/`.
 - In-app reminders and overdue notifications via the `send_reminders` management command for a PythonAnywhere scheduled task.
 - Daily activity logging with categories, durations and personal history.
-- Activity image gallery supporting JPG, JPEG, PNG and WEBP with captions, descriptions, uploads, full-screen viewing and deletion.
+- Activity image gallery supporting multiple JPG, JPEG, PNG and WEBP uploads, captions, descriptions, thumbnails, full-screen viewing, editing and deletion.
+- **Document Vault** with private PDF/DOC/DOCX/JPG/JPEG/PNG/TXT uploads, categories, metadata, previews, downloads, replacement, expiry status and expiry reminders.
+- **Secure sharing** for documents and gallery photos with View Only or Shared permissions, revocation and a Shared With Me workspace.
 - Shared activity feed with task, activity and image updates.
 - PWA manifest, service worker, icons, offline fallback and install support.
 - Mobile-first responsive design with fixed five-icon bottom navigation and desktop sidebar.
@@ -131,9 +133,9 @@ Quick checklist when the phone shows nothing:
 - Use Django password hashing and secure sessions.
 - Use CSRF protection.
 - Use environment variables for sensitive settings.
-- Protect uploaded images with Pillow and size/format validation.
+- Protect uploaded files with Pillow/signature checks, size limits and authenticated delivery.
 - Serve static files with WhiteNoise after `python manage.py collectstatic`.
-- Configure media files for user uploads.
+- Configure persistent media storage for uploads; application routes serve private files only to authorized users.
 
 ## PythonAnywhere Deployment
 

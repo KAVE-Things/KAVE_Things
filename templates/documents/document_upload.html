@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block title %}Upload Documents · KAVE Things{% endblock %}
+{% block nav_documents %}active{% endblock %}
+{% block data_page %}documents{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Secure document upload</p>
+    <h1>Upload Documents</h1>
+    <p class="kave-muted">Choose multiple files or drag them into the upload area.</p>
+  </div>
+  <a class="btn btn-kave-outline" href="{% url 'document_list' %}">Back to Vault</a>
+</section>
+
+<div class="kave-grid-2">
+  <section class="kave-card kave-form-card">
+    <header class="kave-card-header"><h2><i class="bi bi-cloud-arrow-up"></i> Add files</h2></header>
+    <form method="post" enctype="multipart/form-data" class="kave-form" id="kaveDocumentUploadForm" novalidate>
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="kave-upload-dropzone" id="kaveDocumentDropzone">
+        <i class="bi bi-file-earmark-arrow-up"></i>
+        <strong>Drop documents here</strong>
+        <span>or choose files from this device</span>
+        {{ form.file }}
+      </div>
+      <div id="kaveDocumentFileList" class="kave-upload-file-list"></div>
+      <div class="kave-field">
+        {{ form.title.label_tag }}
+        {{ form.title }}
+        <small class="kave-muted">Used as the title for a single file. Multiple files get individual titles below.</small>
+        {% for error in form.title.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="kave-field">
+        {{ form.category.label_tag }}
+        {{ form.category }}
+        {% for error in form.category.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="kave-field">
+        {{ form.description.label_tag }}
+        {{ form.description }}
+      </div>
+      <div class="kave-grid-2 kave-form-grid">
+        <div class="kave-field">
+          {{ form.expiry_date.label_tag }}
+          {{ form.expiry_date }}
+        </div>
+        <div class="kave-field">
+          {{ form.expiry_reminder_days.label_tag }}
+          {{ form.expiry_reminder_days }}
+        </div>
+      </div>
+      <div class="form-check">
+        {{ form.expiry_reminder_enabled }}
+        {{ form.expiry_reminder_enabled.label_tag }}
+      </div>
+      <div class="kave-upload-progress" id="kaveDocumentProgress" hidden>
+        <div class="kave-progress-track"><div id="kaveDocumentProgressBar"></div></div>
+        <small id="kaveDocumentProgressText">Uploading…</small>
+      </div>
+      <div id="kaveDocumentUploadStatus" class="kave-upload-status" aria-live="polite"></div>
+      <button class="btn btn-kave" type="submit"><i class="bi bi-cloud-arrow-up"></i> Upload</button>
+    </form>
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-folder-plus"></i> Custom category</h2></header>
+    <form method="post" class="kave-form">
+      {% csrf_token %}
+      <input type="hidden" name="category_name" value="1">
+      <div class="kave-field">
+        {{ category_form.name.label_tag }}
+        {{ category_form.name }}
+        {% for error in category_form.name.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+      <button class="btn btn-kave-outline" type="submit">Add Category</button>
+    </form>
+    <hr>
+    <p class="kave-muted"><strong>Accepted formats:</strong> PDF, DOC, DOCX, JPG, JPEG, PNG and TXT. Maximum 20 MB per file.</p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const form = document.getElementById("kaveDocumentUploadForm");
+    const input = form.querySelector('input[name="file"]');
+    const dropzone = document.getElementById("kaveDocumentDropzone");
+    const fileList = document.getElementById("kaveDocumentFileList");
+    const progress = document.getElementById("kaveDocumentProgress");
+    const progressBar = document.getElementById("kaveDocumentProgressBar");
+    const progressText = document.getElementById("kaveDocumentProgressText");
+    const status = document.getElementById("kaveDocumentUploadStatus");
+    let selectedFiles = [];
+
+    function renderFiles(files) {
+      selectedFiles = Array.from(files);
+      fileList.innerHTML = "";
+      selectedFiles.forEach((file, index) => {
+        const row = document.createElement("div");
+        row.className = "kave-upload-file";
+        const preview = document.createElement("div");
+        preview.className = "kave-upload-preview";
+        if (file.type.startsWith("image/")) {
+          const image = document.createElement("img");
+          image.src = URL.createObjectURL(file);
+          image.onload = () => URL.revokeObjectURL(image.src);
+          preview.appendChild(image);
+        } else {
+          preview.innerHTML = '<i class="bi bi-file-earmark-text"></i>';
+        }
+        const fields = document.createElement("div");
+        fields.innerHTML = `<strong>${file.name}</strong><small>${(file.size / 1024 / 1024).toFixed(2)} MB</small><input class="form-control" name="file_title_${index}" value="${file.name.replace(/\.[^.]+$/, "")}" aria-label="Title for ${file.name}">`;
+        row.append(preview, fields);
+        fileList.appendChild(row);
+      });
+    }
+
+    input.addEventListener("change", () => renderFiles(input.files));
+    ["dragenter", "dragover"].forEach((type) => dropzone.addEventListener(type, (event) => {
+      event.preventDefault();
+      dropzone.classList.add("is-dragging");
+    }));
+    ["dragleave", "drop"].forEach((type) => dropzone.addEventListener(type, (event) => {
+      event.preventDefault();
+      dropzone.classList.remove("is-dragging");
+    }));
+    dropzone.addEventListener("drop", (event) => {
+      const files = event.dataTransfer.files;
+      renderFiles(files);
+    });
+
+    form.addEventListener("submit", (event) => {
+      if (!selectedFiles.length) return;
+      event.preventDefault();
+      const data = new FormData();
+      selectedFiles.forEach((file, index) => {
+        data.append("files", file);
+        data.append("titles", fileList.querySelector(`[name="file_title_${index}"]`).value);
+      });
+      data.append("category", form.elements.category.value);
+      data.append("description", form.elements.description.value);
+      data.append("expiry_date", form.elements.expiry_date.value);
+      data.append("expiry_reminder_days", form.elements.expiry_reminder_days.value);
+      if (form.elements.expiry_reminder_enabled.checked) data.append("expiry_reminder_enabled", "on");
+      data.append("csrfmiddlewaretoken", form.elements.csrfmiddlewaretoken.value);
+
+      const request = new XMLHttpRequest();
+      request.open("POST", form.action || window.location.href);
+      request.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+      request.upload.addEventListener("progress", (progressEvent) => {
+        if (!progressEvent.lengthComputable) return;
+        const percent = Math.round((progressEvent.loaded / progressEvent.total) * 100);
+        progress.hidden = false;
+        progressBar.style.width = percent + "%";
+        progressText.textContent = `Uploading… ${percent}%`;
+      });
+      request.addEventListener("load", () => {
+        let payload = {};
+        try { payload = JSON.parse(request.responseText); } catch (error) {}
+        if (request.status >= 200 && request.status < 300) {
+          const failed = payload.errors?.length || 0;
+          status.textContent = `${payload.created.length} document(s) uploaded successfully.${failed ? ` ${failed} file(s) failed.` : ""}`;
+          if (!failed) window.setTimeout(() => window.location.assign("{% url 'document_list' %}"), 500);
+        } else {
+          status.textContent = payload.errors?.[0]?.errors?.file?.[0]?.message || "Upload failed. Check the selected files and try again.";
+        }
+      });
+      request.addEventListener("error", () => {
+        status.textContent = "Network error. The documents were not uploaded.";
+      });
+      request.send(data);
+    });
+  })();
+</script>
+{% endblock %}

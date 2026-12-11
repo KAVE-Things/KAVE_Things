@@ -1,6 +1,15 @@
 from django.urls import path
 
-from . import automation_views, event_views, settings_views, todo_views, views, work_views
+from . import (
+    automation_views,
+    document_views,
+    event_views,
+    settings_views,
+    sharing_views,
+    todo_views,
+    views,
+    work_views,
+)
 
 urlpatterns = [
     path("automation/run-reminders/", automation_views.run_reminders, name="run_reminders"),
@@ -21,7 +30,24 @@ urlpatterns = [
     path("gallery/", views.gallery, name="gallery"),
     path("gallery/upload/", views.image_upload, name="image_upload"),
     path("gallery/<int:pk>/", views.image_detail, name="image_detail"),
+    path("gallery/<int:pk>/edit/", views.image_edit, name="image_edit"),
     path("gallery/<int:pk>/delete/", views.image_delete, name="image_delete"),
+    path("gallery/<int:pk>/preview/", views.image_preview, name="image_preview"),
+    path("gallery/<int:pk>/thumbnail/", views.image_thumbnail, name="image_thumbnail"),
+    path("gallery/<int:pk>/download/", views.image_download, name="image_download"),
+    path("gallery/<int:pk>/share/", sharing_views.image_share, name="image_share"),
+    # Documents
+    path("documents/", document_views.document_list, name="document_list"),
+    path("documents/upload/", document_views.document_upload, name="document_upload"),
+    path("documents/<int:pk>/", document_views.document_detail, name="document_detail"),
+    path("documents/<int:pk>/edit/", document_views.document_edit, name="document_edit"),
+    path("documents/<int:pk>/delete/", document_views.document_delete, name="document_delete"),
+    path("documents/<int:pk>/preview/", document_views.document_preview, name="document_preview"),
+    path("documents/<int:pk>/download/", document_views.document_download, name="document_download"),
+    path("documents/<int:pk>/share/", sharing_views.document_share, name="document_share"),
+    # Shared access
+    path("shared/", sharing_views.shared_with_me, name="shared_with_me"),
+    path("shared/<int:pk>/revoke/", sharing_views.shared_access_revoke, name="shared_access_revoke"),
     # Feed
     path("feed/", views.activity_feed, name="activity_feed"),
     # ---------------------------------------------------------------------------
@@ -66,6 +92,7 @@ urlpatterns = [
     path("api/push/unsubscribe/", settings_views.push_unsubscribe, name="push_unsubscribe"),
     # Profile & PWA
     path("profile/", views.profile, name="profile"),
+    path("profile/<int:pk>/avatar/", views.profile_avatar, name="profile_avatar"),
     path("offline/", views.offline, name="offline"),
     path("sw.js", views.service_worker, name="service_worker"),
 ]

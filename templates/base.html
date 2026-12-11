@@ -45,6 +45,9 @@
       <a href="{% url 'todo_list' %}" class="kave-nav-link {% block nav_todo %}{% endblock %}">
         <i class="bi bi-check2-square"></i><span>Todo Lists</span>
       </a>
+      <a href="{% url 'document_list' %}" class="kave-nav-link {% block nav_documents %}{% endblock %}">
+        <i class="bi bi-folder2-open"></i><span>Documents</span>
+      </a>
       <a href="{% url 'work_list' %}" class="kave-nav-link {% block nav_works %}{% endblock %}">
         <i class="bi bi-kanban"></i><span>My Works</span>
       </a>
@@ -60,6 +63,9 @@
       </a>
       <a href="{% url 'gallery' %}" class="kave-nav-link {% block nav_gallery %}{% endblock %}">
         <i class="bi bi-images"></i><span>Image Gallery</span>
+      </a>
+      <a href="{% url 'shared_with_me' %}" class="kave-nav-link {% block nav_shared %}{% endblock %}">
+        <i class="bi bi-share"></i><span>Shared With Me</span>
       </a>
       <a href="{% url 'activity_feed' %}" class="kave-nav-link {% block nav_feed %}{% endblock %}">
         <i class="bi bi-rss-square"></i><span>Activity Feed</span>

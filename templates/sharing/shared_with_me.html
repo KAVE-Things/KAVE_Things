@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Shared With Me · KAVE Things{% endblock %}
+{% block nav_shared %}active{% endblock %}
+{% block data_page %}shared{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Collaborative storage</p>
+    <h1>Shared With Me</h1>
+    <p class="kave-muted">Open documents and photos other authorized users have shared with you.</p>
+  </div>
+</section>
+
+<div class="kave-segmented">
+  <a class="kave-segmented-link {% if tab == 'documents' %}active{% endif %}" href="{% url 'shared_with_me' %}?tab=documents"><i class="bi bi-files"></i> Documents</a>
+  <a class="kave-segmented-link {% if tab == 'images' %}active{% endif %}" href="{% url 'shared_with_me' %}?tab=images"><i class="bi bi-images"></i> Images</a>
+</div>
+
+{% if tab == 'documents' %}
+  {% if documents %}
+    <section class="kave-document-grid">
+      {% for item in documents %}
+        <article class="kave-card kave-document-card">
+          <div class="kave-document-icon"><i class="bi {{ item.content.file_icon }}"></i></div>
+          <div class="kave-document-main">
+            <h2><a href="{% url 'document_detail' item.content.id %}">{{ item.content.title }}</a></h2>
+            <p class="kave-muted">From {{ item.access.owner.profile.name }} · shared {{ item.access.shared_at|date:"M j, Y" }}</p>
+            <span class="kave-badge">{{ item.access.get_permission_level_display }}</span>
+            <div class="kave-task-actions">
+              <a class="btn btn-kave-outline btn-sm" href="{% url 'document_detail' item.content.id %}">Open</a>
+              {% if item.access.permission_level == 'shared' %}
+                <a class="btn btn-kave-ghost btn-sm" href="{% url 'document_download' item.content.id %}">Download</a>
+              {% endif %}
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </section>
+  {% else %}
+    <div class="kave-empty">No documents have been shared with you.</div>
+  {% endif %}
+{% else %}
+  {% if images %}
+    <section class="kave-gallery-grid">
+      {% for item in images %}
+        <article class="kave-gallery-card">
+          <a href="{% url 'image_detail' item.content.id %}" class="kave-gallery-media">
+            <img src="{% url 'image_thumbnail' item.content.id %}" alt="{{ item.content.caption }}" loading="lazy">
+          </a>
+          <div class="kave-gallery-body">
+            <strong>{{ item.content.caption|default:item.content.user.profile.name }}</strong>
+            <small class="kave-muted">From {{ item.access.owner.profile.name }} · {{ item.access.shared_at|date:"M j, Y" }}</small>
+            <span class="kave-badge">{{ item.access.get_permission_level_display }}</span>
+            {% if item.access.permission_level == 'shared' %}
+              <a class="btn btn-kave-ghost btn-sm" href="{% url 'image_download' item.content.id %}">Download</a>
+            {% endif %}
+          </div>
+        </article>
+      {% endfor %}
+    </section>
+  {% else %}
+    <div class="kave-empty">No images have been shared with you.</div>
+  {% endif %}
+{% endif %}
+{% endblock %}

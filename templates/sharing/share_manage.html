@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Manage Sharing · KAVE Things{% endblock %}
+{% block nav_shared %}active{% endblock %}
+{% block data_page %}shared{% endblock %}
+{% block content %}
+<section class="kave-page-head">
+  <div>
+    <p class="kave-eyebrow">Access control</p>
+    <h1>Share “{{ content_label }}”</h1>
+    <p class="kave-muted">Only the owner can grant or revoke access.</p>
+  </div>
+  <a class="btn btn-kave-outline" href="{% url back_url content_pk %}">Back</a>
+</section>
+
+<div class="kave-grid-2">
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-person-plus"></i> Grant access</h2></header>
+    <form method="post" class="kave-form">
+      {% csrf_token %}
+      <div class="kave-field">
+        {{ form.recipient.label_tag }}
+        {{ form.recipient }}
+      </div>
+      <div class="kave-field">
+        {{ form.permission_level.label_tag }}
+        {{ form.permission_level }}
+        <small class="kave-muted">View Only allows previewing. Shared also allows downloading.</small>
+      </div>
+      <button class="btn btn-kave" type="submit">Save Access</button>
+    </form>
+  </section>
+
+  <section class="kave-card">
+    <header class="kave-card-header"><h2><i class="bi bi-people"></i> People with access</h2></header>
+    {% for access in accesses %}
+      <div class="kave-share-row">
+        <div>
+          <strong>{{ access.recipient.profile.name }}</strong>
+          <small class="kave-muted">{{ access.get_permission_level_display }} · since {{ access.shared_at|date:"M j, Y" }}</small>
+        </div>
+        <form method="post" action="{% url 'shared_access_revoke' access.id %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <button class="btn btn-kave-ghost-danger btn-sm" type="submit">Revoke</button>
+        </form>
+      </div>
+    {% empty %}
+      <div class="kave-empty">This item is private.</div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

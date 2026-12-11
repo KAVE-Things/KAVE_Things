@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand
 from django.urls import reverse
 from django.utils import timezone
 
-from core.models import Notification, ScheduleReminder, Task, Todo, Work, WorkReminder
+from core.models import Document, Notification, ScheduleReminder, Task, Todo, Work, WorkReminder
 from core.push import send_push
 
 # Human phrases for each work reminder offset.
@@ -47,6 +47,7 @@ class Command(BaseCommand):
         created_count += self._send_work_reminders(now, lookback, dry_run)
         created_count += self._send_event_reminders(now, lookback, dry_run)
         created_count += self._send_work_overdue(now, lookback, dry_run)
+        created_count += self._send_document_expiry(now, lookback, dry_run)
 
         verb = "Would create" if dry_run else "Created"
         self.stdout.write(
@@ -320,6 +321,43 @@ class Command(BaseCommand):
                 related_id=work.id,
                 occurrence_date=work.due_date,
                 url=reverse("work_edit", args=[work.id]),
+            ):
+                created += 1
+        return created
+
+    # ------------------------------------------------------------------
+    # Document expiry reminders
+    # ------------------------------------------------------------------
+    def _send_document_expiry(self, now, lookback, dry_run):
+        created = 0
+        documents = Document.objects.filter(
+            expiry_date__isnull=False,
+            expiry_reminder_enabled=True,
+            owner__is_active=True,
+        ).select_related("owner")
+        for document in documents:
+            reminder_at = document.expiry_reminder_at
+            if (
+                not reminder_at
+                or reminder_at > now
+                or now - reminder_at > lookback
+            ):
+                continue
+            if self._notify(
+                key=f"document-expiry:{document.id}:{document.expiry_date.isoformat()}",
+                user=document.owner,
+                title="Document expiry reminder",
+                message=(
+                    f"“{document.title}” expires on "
+                    f"{document.expiry_date:%d %b %Y}."
+                ),
+                dry_run=dry_run,
+                kind="reminder",
+                notification_type="system",
+                related_id=document.id,
+                scheduled_at=reminder_at,
+                occurrence_date=document.expiry_date,
+                url=reverse("document_detail", args=[document.id]),
             ):
                 created += 1
         return created

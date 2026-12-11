@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Edit Photo · KAVE Things{% endblock %}
+{% block nav_gallery %}active{% endblock %}
+{% block data_page %}gallery{% endblock %}
+{% block content %}
+<section class="kave-card kave-form-card">
+  <header class="kave-card-header"><h2><i class="bi bi-pencil-square"></i> Edit Photo</h2></header>
+  <form method="post" class="kave-form">
+    {% csrf_token %}
+    {% for field in form %}
+      <div class="kave-field">
+        {{ field.label_tag }}
+        {{ field }}
+        {% for error in field.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+      </div>
+    {% endfor %}
+    <div class="d-flex gap-2">
+      <button class="btn btn-kave" type="submit">Save Changes</button>
+      <a class="btn btn-kave-outline" href="{% url 'image_detail' image.id %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

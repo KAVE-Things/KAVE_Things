@@ -5,17 +5,20 @@
 {% block content %}
 <section class="kave-card kave-form-card">
   <header class="kave-card-header">
-    <h2><i class="bi bi-camera"></i> Post an Activity Image</h2>
+    <h2><i class="bi bi-camera"></i> Upload Photos</h2>
   </header>
-  <form method="post" enctype="multipart/form-data" class="kave-form" novalidate>
+  <form method="post" enctype="multipart/form-data" class="kave-form" id="kaveGalleryUploadForm" novalidate>
     {% csrf_token %}
     {{ form.non_field_errors }}
-    <div class="kave-field">
+    <div class="kave-upload-dropzone" id="kaveGalleryDropzone">
+      <i class="bi bi-images"></i>
+      <strong>Drop photos here</strong>
+      <span>or choose multiple photos from this device</span>
       {{ form.image.label_tag }}
       {{ form.image }}
-      <small class="kave-muted">JPG, JPEG, PNG or WEBP only. Maximum 8 MB. Clear photos work best.</small>
-      {% for error in form.image.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
     </div>
+    <div id="kaveGalleryPreview" class="kave-gallery-upload-preview"></div>
+    {% for error in form.image.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
     <div class="kave-field">
       {{ form.caption.label_tag }}
       {{ form.caption }}
@@ -27,9 +30,100 @@
       {% for error in form.description.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
     </div>
     <div class="d-flex gap-2 flex-wrap">
-      <button class="btn btn-kave" type="submit">Share Photo</button>
+    <div class="kave-upload-progress" id="kaveGalleryProgress" hidden>
+      <div class="kave-progress-track"><div id="kaveGalleryProgressBar"></div></div>
+      <small id="kaveGalleryProgressText">Uploading…</small>
+    </div>
+    <div id="kaveGalleryUploadStatus" class="kave-upload-status" aria-live="polite"></div>
+      <button class="btn btn-kave" type="submit">Upload Photos</button>
       <a class="btn btn-kave-outline" href="{% url 'gallery' %}">Cancel</a>
     </div>
   </form>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const form = document.getElementById("kaveGalleryUploadForm");
+    const input = form.querySelector('input[name="image"]');
+    const dropzone = document.getElementById("kaveGalleryDropzone");
+    const preview = document.getElementById("kaveGalleryPreview");
+    const progress = document.getElementById("kaveGalleryProgress");
+    const progressBar = document.getElementById("kaveGalleryProgressBar");
+    const progressText = document.getElementById("kaveGalleryProgressText");
+    const status = document.getElementById("kaveGalleryUploadStatus");
+    let selectedFiles = [];
+
+    function renderFiles(files) {
+      selectedFiles = Array.from(files);
+      preview.innerHTML = "";
+      selectedFiles.forEach((file, index) => {
+        const item = document.createElement("div");
+        item.className = "kave-gallery-upload-item";
+        const image = document.createElement("img");
+        image.src = URL.createObjectURL(file);
+        image.onload = () => URL.revokeObjectURL(image.src);
+        const caption = document.createElement("input");
+        caption.className = "form-control";
+        caption.name = `caption_${index}`;
+        caption.value = file.name.replace(/\.[^.]+$/, "");
+        caption.placeholder = "Caption";
+        item.append(image, caption);
+        preview.appendChild(item);
+      });
+    }
+
+    input.addEventListener("change", () => renderFiles(input.files));
+    ["dragenter", "dragover"].forEach((type) => dropzone.addEventListener(type, (event) => {
+      event.preventDefault();
+      dropzone.classList.add("is-dragging");
+    }));
+    ["dragleave", "drop"].forEach((type) => dropzone.addEventListener(type, (event) => {
+      event.preventDefault();
+      dropzone.classList.remove("is-dragging");
+    }));
+    dropzone.addEventListener("drop", (event) => {
+      input.files = event.dataTransfer.files;
+      renderFiles(event.dataTransfer.files);
+    });
+
+    form.addEventListener("submit", (event) => {
+      if (!selectedFiles.length) return;
+      event.preventDefault();
+      const data = new FormData();
+      selectedFiles.forEach((file, index) => {
+        data.append("images", file);
+        data.append("captions", preview.querySelector(`[name="caption_${index}"]`).value);
+      });
+      data.append("description", form.elements.description.value);
+      data.append("csrfmiddlewaretoken", form.elements.csrfmiddlewaretoken.value);
+      const request = new XMLHttpRequest();
+      request.open("POST", form.action || window.location.href);
+      request.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+      request.upload.addEventListener("progress", (progressEvent) => {
+        if (!progressEvent.lengthComputable) return;
+        const percent = Math.round((progressEvent.loaded / progressEvent.total) * 100);
+        progress.hidden = false;
+        progressBar.style.width = percent + "%";
+        progressText.textContent = `Uploading… ${percent}%`;
+      });
+      request.addEventListener("load", () => {
+        let payload = {};
+        try { payload = JSON.parse(request.responseText); } catch (error) {}
+        if (request.status >= 200 && request.status < 300) {
+          const failed = payload.errors?.length || 0;
+          status.textContent = `${payload.created.length} photo(s) uploaded successfully.${failed ? ` ${failed} file(s) failed.` : ""}`;
+          if (!failed) window.setTimeout(() => window.location.assign("{% url 'gallery' %}"), 500);
+        } else {
+          status.textContent = payload.errors?.[0]?.errors?.image?.[0]?.message || "Upload failed. Check the selected photos and try again.";
+        }
+      });
+      request.addEventListener("error", () => {
+        status.textContent = "Network error. The photos were not uploaded.";
+      });
+      request.send(data);
+    });
+  })();
+</script>
 {% endblock %}

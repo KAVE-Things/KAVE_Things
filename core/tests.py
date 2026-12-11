@@ -1,7 +1,9 @@
 from datetime import date, datetime, time, timedelta
 import json
+import tempfile
 
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -13,10 +15,13 @@ from core.models import (
     ActivityFeed,
     ActivityImage,
     DailyActivity,
+    Document,
+    DocumentCategory,
     Notification,
     PushSubscription,
     ScheduleEvent,
     ScheduleReminder,
+    SharedAccess,
     Task,
     TaskOccurrenceCompletion,
     Todo,
@@ -334,6 +339,9 @@ class PageSmokeTests(TestCase):
         "activity_create",
         "gallery",
         "image_upload",
+        "document_list",
+        "document_upload",
+        "shared_with_me",
         "activity_feed",
         "calendar",
         "agenda",
@@ -1005,3 +1013,233 @@ class PushDeliveryTests(TestCase):
         content = response.content.decode()
         self.assertIn("Last reminder delivery", content)
         self.assertIn("push failed", content)
+
+
+class DocumentVaultTests(TestCase):
+    def setUp(self):
+        self.media = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media.cleanup)
+        self.settings_override = override_settings(MEDIA_ROOT=self.media.name)
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+        self.owner = User.objects.create_user(
+            "vaultowner", "owner@example.com", "KaveThings#2026"
+        )
+        self.recipient = User.objects.create_user(
+            "vaultrecipient", "recipient@example.com", "KaveThings#2027"
+        )
+        self.category = DocumentCategory.objects.filter(owner__isnull=True).first()
+
+    def _upload_pdf(self, title="Resume", **overrides):
+        data = {
+            "files": [SimpleUploadedFile("resume.pdf", b"%PDF-1.4\n%vault", content_type="application/pdf")],
+            "titles": [title],
+            "category": str(self.category.pk),
+            "description": "Current resume",
+            "expiry_date": "",
+            "expiry_reminder_days": "30",
+            "expiry_reminder_enabled": "on",
+        }
+        data.update(overrides)
+        return self.client.post(
+            reverse("document_upload"),
+            data,
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+
+    def test_multi_document_upload_records_metadata_and_secure_file(self):
+        self.client.force_login(self.owner)
+        response = self._upload_pdf()
+        self.assertEqual(response.status_code, 201)
+        document = Document.objects.get(title="Resume")
+        self.assertEqual(document.owner, self.owner)
+        self.assertEqual(document.file_type, "pdf")
+        self.assertEqual(document.file_size, len(b"%PDF-1.4\n%vault"))
+        self.assertEqual(document.original_filename, "resume.pdf")
+        self.assertEqual(
+            self.client.get(document.file.url).status_code,
+            404,
+            "The raw media URL must not expose private uploads.",
+        )
+
+        preview = self.client.get(reverse("document_preview", args=[document.pk]))
+        self.assertEqual(preview.status_code, 200)
+        preview.close()
+        download = self.client.get(reverse("document_download", args=[document.pk]))
+        self.assertEqual(download.status_code, 200)
+        self.assertIn("attachment", download["Content-Disposition"])
+        download.close()
+
+    def test_document_is_private_until_shared_and_revocation_is_immediate(self):
+        self.client.force_login(self.owner)
+        self._upload_pdf()
+        document = Document.objects.get()
+
+        self.client.force_login(self.recipient)
+        self.assertEqual(
+            self.client.get(reverse("document_detail", args=[document.pk])).status_code,
+            404,
+        )
+
+    def test_document_replacement_updates_metadata_and_removes_old_file(self):
+        self.client.force_login(self.owner)
+        self._upload_pdf()
+        document = Document.objects.get()
+        old_file_name = document.file.name
+        response = self.client.post(
+            reverse("document_edit", args=[document.pk]),
+            {
+                "title": "Updated Resume",
+                "category": str(self.category.pk),
+                "description": "Revised",
+                "file": SimpleUploadedFile(
+                    "resume-v2.pdf",
+                    b"%PDF-1.7\n%updated",
+                    content_type="application/pdf",
+                ),
+                "expiry_date": "",
+                "expiry_reminder_enabled": "on",
+                "expiry_reminder_days": "30",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        document.refresh_from_db()
+        self.assertEqual(document.title, "Updated Resume")
+        self.assertEqual(document.original_filename, "resume-v2.pdf")
+        self.assertEqual(document.file_type, "pdf")
+        self.assertFalse(document.file.storage.exists(old_file_name))
+        download = self.client.get(reverse("document_download", args=[document.pk]))
+        self.assertEqual(download.status_code, 200)
+        download.close()
+
+        self.client.force_login(self.owner)
+        response = self.client.post(
+            reverse("document_share", args=[document.pk]),
+            {"recipient": str(self.recipient.pk), "permission_level": "view_only"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        self.client.force_login(self.recipient)
+        self.assertEqual(
+            self.client.get(reverse("document_detail", args=[document.pk])).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse("document_download", args=[document.pk])).status_code,
+            404,
+        )
+
+        access = SharedAccess.objects.get()
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("document_share", args=[document.pk]),
+            {"recipient": str(self.recipient.pk), "permission_level": "shared"},
+        )
+        self.client.force_login(self.recipient)
+        self.assertEqual(
+            self.client.get(reverse("document_download", args=[document.pk])).status_code,
+            200,
+        )
+
+        self.client.force_login(self.owner)
+        self.client.post(reverse("shared_access_revoke", args=[access.pk]))
+        self.client.force_login(self.recipient)
+        self.assertEqual(
+            self.client.get(reverse("document_detail", args=[document.pk])).status_code,
+            404,
+        )
+
+    def test_expiry_reminder_is_created_once(self):
+        self.client.force_login(self.owner)
+        response = self._upload_pdf(
+            expiry_date=(timezone.localdate() + timedelta(days=1)).isoformat(),
+            expiry_reminder_days="1",
+        )
+        self.assertEqual(response.status_code, 201)
+        document = Document.objects.get()
+        self.assertEqual(document.expiry_status, "upcoming")
+
+        from django.core.management import call_command
+
+        call_command("send_reminders")
+        notification = Notification.objects.get(
+            dedupe_key=f"document-expiry:{document.pk}:{document.expiry_date.isoformat()}"
+        )
+        self.assertEqual(notification.user, self.owner)
+        call_command("send_reminders")
+        self.assertEqual(
+            Notification.objects.filter(
+                dedupe_key=f"document-expiry:{document.pk}:{document.expiry_date.isoformat()}"
+            ).count(),
+            1,
+        )
+
+
+class GallerySharingTests(TestCase):
+    def setUp(self):
+        self.media = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media.cleanup)
+        self.settings_override = override_settings(MEDIA_ROOT=self.media.name)
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+        self.owner = User.objects.create_user(
+            "galleryowner", "gallery-owner@example.com", "KaveThings#2026"
+        )
+        self.recipient = User.objects.create_user(
+            "galleryrecipient", "gallery-recipient@example.com", "KaveThings#2027"
+        )
+
+    def test_multiple_gallery_uploads_are_private_and_shareable(self):
+        self.client.force_login(self.owner)
+        response = self.client.post(
+            reverse("image_upload"),
+            {
+                "images": [
+                    SimpleUploadedFile("one.png", make_image_bytes("PNG"), content_type="image/png"),
+                    SimpleUploadedFile("two.png", make_image_bytes("PNG"), content_type="image/png"),
+                ],
+                "captions": ["First", "Second"],
+                "description": "Shared memory",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(ActivityImage.objects.count(), 2)
+        image = ActivityImage.objects.get(caption="First")
+        self.assertTrue(image.thumbnail)
+
+        self.client.force_login(self.recipient)
+        self.assertEqual(
+            self.client.get(reverse("image_detail", args=[image.pk])).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(reverse("image_preview", args=[image.pk])).status_code,
+            404,
+        )
+
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("image_share", args=[image.pk]),
+            {"recipient": str(self.recipient.pk), "permission_level": "shared"},
+        )
+        self.client.force_login(self.recipient)
+        self.assertEqual(
+            self.client.get(reverse("image_detail", args=[image.pk])).status_code,
+            200,
+        )
+        download = self.client.get(reverse("image_download", args=[image.pk]))
+        self.assertEqual(download.status_code, 200)
+        download.close()
+
+        access = SharedAccess.objects.get(
+            object_id=image.pk,
+            content_type=ContentType.objects.get_for_model(ActivityImage),
+        )
+        self.client.force_login(self.owner)
+        self.client.post(reverse("shared_access_revoke", args=[access.pk]))
+        self.client.force_login(self.recipient)
+        self.assertEqual(
+            self.client.get(reverse("image_preview", args=[image.pk])).status_code,
+            404,
+        )

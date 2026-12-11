@@ -162,7 +162,7 @@
     </header>
     <div class="kave-image-strip">
       {% for image in recent_images %}
-        <a href="{% url 'image_detail' image.id %}"><img src="{{ image.thumbnail_url|default:image.image.url }}" alt="{{ image.caption }}" loading="lazy"></a>
+        <a href="{% url 'image_detail' image.id %}"><img src="{% url 'image_thumbnail' image.id %}" alt="{{ image.caption }}" loading="lazy"></a>
       {% empty %}
         <div class="kave-empty">No activity photos yet. Upload your first moment.</div>
       {% endfor %}

@@ -6,10 +6,13 @@ from .models import (
     ActivityFeed,
     ActivityImage,
     DailyActivity,
+    Document,
+    DocumentCategory,
     Notification,
     PushSubscription,
     ScheduleEvent,
     ScheduleReminder,
+    SharedAccess,
     Task,
     TaskOccurrenceCompletion,
     Todo,
@@ -60,6 +63,28 @@ class DailyActivityAdmin(admin.ModelAdmin):
 class ActivityImageAdmin(admin.ModelAdmin):
     list_display = ("__str__", "user", "created_at")
     search_fields = ("caption", "description", "user__username")
+
+
+@admin.register(DocumentCategory)
+class DocumentCategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "owner", "created_at")
+    list_filter = ("owner",)
+    search_fields = ("name",)
+
+
+@admin.register(Document)
+class DocumentAdmin(admin.ModelAdmin):
+    list_display = ("title", "owner", "category", "file_type", "file_size", "expiry_date", "created_at")
+    list_filter = ("category", "file_type", "expiry_date")
+    search_fields = ("title", "description", "original_filename", "owner__username")
+    date_hierarchy = "created_at"
+
+
+@admin.register(SharedAccess)
+class SharedAccessAdmin(admin.ModelAdmin):
+    list_display = ("owner", "recipient", "content_type", "object_id", "permission_level", "is_active", "shared_at")
+    list_filter = ("permission_level", "is_active", "content_type")
+    search_fields = ("owner__username", "recipient__username")
 
 
 @admin.register(ActivityFeed)

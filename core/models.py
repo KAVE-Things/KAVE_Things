@@ -4,9 +4,12 @@ from io import BytesIO
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
 from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models
+from django.db.models import F
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.urls import reverse
@@ -86,6 +89,14 @@ def image_upload_path(instance, filename):
     return f"activity_images/{timezone.now():%Y/%m}/kave_{timezone.now():%Y%m%d%H%M%S}_{instance.user_id}.{extension}"
 
 
+def document_upload_path(instance, filename):
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
+    return (
+        f"documents/user_{instance.owner_id}/{timezone.now():%Y/%m}/"
+        f"document_{timezone.now():%Y%m%d%H%M%S}_{instance.owner_id}.{extension}"
+    )
+
+
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     display_name = models.CharField(max_length=80, blank=True)
@@ -118,7 +129,7 @@ class UserProfile(models.Model):
     @property
     def avatar_url(self):
         if self.avatar:
-            return self.avatar.url
+            return reverse("profile_avatar", args=[self.user_id])
         return ""
 
     def stats(self):
@@ -459,6 +470,7 @@ class ActivityImage(models.Model):
     description = models.TextField(max_length=1000, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    shared_access = GenericRelation("SharedAccess", related_query_name="activity_image")
 
     class Meta:
         ordering = ["-created_at"]
@@ -467,14 +479,30 @@ class ActivityImage(models.Model):
         return self.caption or f"Image by {self.user.username}"
 
     def user_can_delete(self, user):
-        return user.is_authenticated and (self.user_id == user.id or user.is_staff)
+        return user.is_authenticated and self.user_id == user.id
+
+    def user_can_view(self, user):
+        return user.is_authenticated and (
+            self.user_id == user.id
+            or self.shared_access.filter(recipient=user, is_active=True).exists()
+        )
+
+    def user_can_download(self, user):
+        return user.is_authenticated and (
+            self.user_id == user.id
+            or self.shared_access.filter(
+                recipient=user,
+                is_active=True,
+                permission_level="shared",
+            ).exists()
+        )
 
     @property
     def thumbnail_url(self):
         if self.thumbnail:
-            return self.thumbnail.url
+            return reverse("image_thumbnail", args=[self.pk])
         if self.image:
-            return self.image.url
+            return reverse("image_preview", args=[self.pk])
         return ""
 
     def generate_thumbnail(self):
@@ -520,6 +548,198 @@ class ActivityImage(models.Model):
                 except Exception:
                     pass
         return result
+
+
+class DocumentCategory(models.Model):
+    owner = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="document_categories",
+        null=True,
+        blank=True,
+    )
+    name = models.CharField(max_length=80)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["owner_id", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "name"],
+                name="unique_document_category_owner_name",
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Document(models.Model):
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="documents")
+    title = models.CharField(max_length=200)
+    category = models.ForeignKey(
+        DocumentCategory,
+        on_delete=models.PROTECT,
+        related_name="documents",
+    )
+    description = models.TextField(max_length=2000, blank=True)
+    file = models.FileField(
+        upload_to=document_upload_path,
+        validators=[FileExtensionValidator(["pdf", "doc", "docx", "jpg", "jpeg", "png", "txt"])],
+    )
+    file_type = models.CharField(max_length=10, blank=True)
+    file_size = models.PositiveBigIntegerField(default=0)
+    original_filename = models.CharField(max_length=255, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
+    expiry_reminder_enabled = models.BooleanField(default=True)
+    expiry_reminder_days = models.PositiveSmallIntegerField(
+        default=30,
+        validators=[MinValueValidator(1)],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    shared_access = GenericRelation("SharedAccess", related_query_name="document")
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["owner", "category", "-created_at"]),
+            models.Index(fields=["expiry_date"]),
+        ]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def file_extension(self):
+        return self.file_type or (self.file.name.rsplit(".", 1)[-1].lower() if "." in self.file.name else "")
+
+    @property
+    def file_size_label(self):
+        size = self.file_size
+        if size < 1024:
+            return f"{size} B"
+        if size < 1024 * 1024:
+            return f"{size / 1024:.1f} KB"
+        return f"{size / (1024 * 1024):.1f} MB"
+
+    @property
+    def file_icon(self):
+        return {
+            "pdf": "bi-file-earmark-pdf",
+            "doc": "bi-file-earmark-word",
+            "docx": "bi-file-earmark-word",
+            "jpg": "bi-file-earmark-image",
+            "jpeg": "bi-file-earmark-image",
+            "png": "bi-file-earmark-image",
+            "txt": "bi-file-earmark-text",
+        }.get(self.file_extension, "bi-file-earmark")
+
+    @property
+    def expiry_status(self):
+        if not self.expiry_date:
+            return "none"
+        today = timezone.localdate()
+        if self.expiry_date < today:
+            return "expired"
+        if self.expiry_date <= today + timedelta(days=self.expiry_reminder_days):
+            return "upcoming"
+        return "current"
+
+    @property
+    def expiry_reminder_at(self):
+        if not self.expiry_date or not self.expiry_reminder_enabled:
+            return None
+        return timezone.make_aware(
+            datetime.combine(
+                self.expiry_date - timedelta(days=self.expiry_reminder_days),
+                time(9, 0),
+            )
+        )
+
+    def user_can_view(self, user):
+        return user.is_authenticated and (
+            self.owner_id == user.id
+            or self.shared_access.filter(recipient=user, is_active=True).exists()
+        )
+
+    def user_can_download(self, user):
+        return user.is_authenticated and (
+            self.owner_id == user.id
+            or self.shared_access.filter(
+                recipient=user,
+                is_active=True,
+                permission_level="shared",
+            ).exists()
+        )
+
+    def save(self, *args, **kwargs):
+        if self.file:
+            self.original_filename = self.original_filename or self.file.name.rsplit("/", 1)[-1]
+            self.file_type = self.file.name.rsplit(".", 1)[-1].lower() if "." in self.file.name else ""
+            self.file_size = self.file.size
+        super().save(*args, **kwargs)
+        if self.file:
+            self.file.close()
+
+    def delete(self, *args, **kwargs):
+        file_name = self.file.name if self.file else ""
+        storage = self.file.storage
+        result = super().delete(*args, **kwargs)
+        if file_name:
+            try:
+                storage.delete(file_name)
+            except OSError:
+                pass
+        return result
+
+
+class SharedAccess(models.Model):
+    PERMISSION_CHOICES = [
+        ("view_only", "View Only"),
+        ("shared", "Shared"),
+    ]
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="granted_shared_access")
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name="received_shared_access")
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id = models.PositiveIntegerField()
+    content_object = GenericForeignKey("content_type", "object_id")
+    permission_level = models.CharField(
+        max_length=12,
+        choices=PERMISSION_CHOICES,
+        default="view_only",
+    )
+    is_active = models.BooleanField(default=True)
+    shared_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-shared_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "recipient", "content_type", "object_id"],
+                name="unique_shared_content_recipient",
+            ),
+            models.CheckConstraint(
+                check=~models.Q(owner=F("recipient")),
+                name="shared_access_owner_not_recipient",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["recipient", "is_active", "content_type"]),
+            models.Index(fields=["owner", "content_type", "object_id"]),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.content_object and self.content_object.owner_id != self.owner_id:
+            raise models.ValidationError({"owner": "The owner must own the shared content."})
+        if self.recipient_id == self.owner_id:
+            raise models.ValidationError({"recipient": "A user cannot share content with themselves."})
+
+    def __str__(self):
+        return f"{self.owner.username} → {self.recipient.username}: {self.content_object}"
 
 
 class ActivityFeed(models.Model):

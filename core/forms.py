@@ -2,12 +2,15 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import models
 from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 
 from .models import (
     ActivityImage,
     DailyActivity,
+    Document,
+    DocumentCategory,
     ScheduleEvent,
     Task,
     Todo,
@@ -16,7 +19,7 @@ from .models import (
     WEEKDAY_CHOICES,
     WORK_REMINDER_OFFSETS,
 )
-from .validators import validate_upload_size
+from .validators import validate_document_upload, validate_upload_size
 
 
 class StyledFormMixin:
@@ -211,13 +214,14 @@ class ImageForm(StyledFormMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["image"].required = True
+        self.fields["image"].widget.attrs["multiple"] = True
         self._style_fields()
 
     def clean_image(self):
         image = self.cleaned_data.get("image")
         if not image:
             return image
-        validate_upload_size(image)
+        validate_upload_size(image, label="Image")
         valid_formats = {"JPEG", "PNG", "WEBP"}
         try:
             image.seek(0)
@@ -230,6 +234,22 @@ class ImageForm(StyledFormMixin, forms.ModelForm):
         if image_format not in valid_formats:
             raise ValidationError("Only JPG, JPEG, PNG and WEBP images are supported.")
         return image
+
+
+class ImageEditForm(StyledFormMixin, forms.ModelForm):
+    class Meta:
+        model = ActivityImage
+        fields = ["caption", "description"]
+        widgets = {
+            "caption": forms.TextInput(attrs={"placeholder": "Give this moment a title"}),
+            "description": forms.Textarea(
+                attrs={"placeholder": "Tell the story behind this activity…", "rows": 3}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._style_fields()
 
 
 class ProfileForm(StyledFormMixin, forms.ModelForm):
@@ -441,3 +461,87 @@ class ScheduleEventForm(StyledFormMixin, forms.ModelForm):
             event.save()
             event.sync_reminders()
         return event
+
+
+class DocumentCategoryForm(StyledFormMixin, forms.ModelForm):
+    class Meta:
+        model = DocumentCategory
+        fields = ["name"]
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "e.g. Property Documents"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._style_fields()
+
+
+class DocumentForm(StyledFormMixin, forms.ModelForm):
+    class Meta:
+        model = Document
+        fields = [
+            "title",
+            "category",
+            "description",
+            "file",
+            "expiry_date",
+            "expiry_reminder_enabled",
+            "expiry_reminder_days",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "Document title"}),
+            "description": forms.Textarea(attrs={"placeholder": "Notes about this document…", "rows": 3}),
+            "file": forms.FileInput(
+                attrs={
+                    "accept": ".pdf,.doc,.docx,.jpg,.jpeg,.png,.txt",
+                }
+            ),
+            "expiry_date": forms.DateInput(attrs={"type": "date"}),
+            "expiry_reminder_days": forms.NumberInput(attrs={"min": "1", "max": "365"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        self.user = kwargs.pop("user")
+        super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = DocumentCategory.objects.filter(
+            models.Q(owner__isnull=True) | models.Q(owner=self.user)
+        ).order_by("owner_id", "name")
+        self.fields["file"].required = not self.instance.pk
+        self.fields["expiry_date"].required = False
+        self.fields["description"].required = False
+        self.fields["expiry_reminder_days"].required = False
+        if self.instance.pk:
+            self.fields["file"].widget.attrs.pop("multiple", None)
+        else:
+            self.fields["file"].widget.attrs["multiple"] = True
+        self._style_fields()
+
+    def clean_file(self):
+        upload = self.cleaned_data.get("file")
+        if upload:
+            validate_document_upload(upload)
+        return upload
+
+    def clean(self):
+        cleaned = super().clean()
+        expiry_date = cleaned.get("expiry_date")
+        reminder_days = cleaned.get("expiry_reminder_days")
+        if expiry_date and reminder_days is not None and reminder_days > 365:
+            self.add_error("expiry_reminder_days", "Choose a reminder window of 365 days or less.")
+        return cleaned
+
+
+class ShareAccessForm(forms.Form):
+    recipient = forms.ChoiceField(label="Share with")
+    permission_level = forms.ChoiceField(
+        choices=(("view_only", "View Only"), ("shared", "Shared")),
+        label="Permission",
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        users = User.objects.filter(is_active=True).exclude(pk=user.pk).order_by("username")
+        choices = [(str(item.pk), item.profile.name) for item in users]
+        if choices:
+            choices.insert(0, ("both", "Both authorized users"))
+        self.fields["recipient"].choices = choices
