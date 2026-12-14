@@ -20,19 +20,27 @@ def _wants_json(request):
 
 @login_required
 def work_list(request):
+    tab = request.GET.get("tab", "my")
+    if tab not in {"my", "shared"}:
+        tab = "my"
     status_filter = request.GET.get("status", "")
     priority_filter = request.GET.get("priority", "")
     query = request.GET.get("q", "").strip()
 
-    works = Work.objects.filter(user=request.user)
+    visible = Work.visible_to(request.user)
     if query:
-        works = works.filter(Q(title__icontains=query) | Q(description__icontains=query))
+        visible = visible.filter(Q(title__icontains=query) | Q(description__icontains=query))
     if status_filter in {"not_started", "in_progress", "on_hold", "completed"}:
-        works = works.filter(status=status_filter)
+        visible = visible.filter(status=status_filter)
     if priority_filter in {"low", "medium", "high", "critical"}:
-        works = works.filter(priority=priority_filter)
+        visible = visible.filter(priority=priority_filter)
 
-    all_works = Work.objects.filter(user=request.user)
+    if tab == "shared":
+        works = visible.filter(is_shared=True)
+    else:
+        works = visible.filter(user=request.user)
+
+    all_works = Work.visible_to(request.user)
     pending = all_works.exclude(status="completed")
     completed = all_works.filter(status="completed")
     today = timezone.localdate()
@@ -44,6 +52,9 @@ def work_list(request):
 
     context = {
         "works": list(works.order_by("due_date", "-created_at")),
+        "tab": tab,
+        "my_count": all_works.filter(user=request.user).count(),
+        "shared_count": all_works.filter(is_shared=True).count(),
         "status_filter": status_filter,
         "priority_filter": priority_filter,
         "q": query,
@@ -86,7 +97,8 @@ def work_create(request):
 
 @login_required
 def work_edit(request, pk):
-    work = get_object_or_404(Work, pk=pk, user=request.user)
+    # Owner or any member who can see a shared work may edit it.
+    work = get_object_or_404(Work.visible_to(request.user), pk=pk)
     if request.method == "POST":
         form = WorkForm(request.POST, instance=work)
         if form.is_valid():
@@ -105,7 +117,7 @@ def work_edit(request, pk):
 @require_POST
 @login_required
 def work_delete(request, pk):
-    work = get_object_or_404(Work, pk=pk, user=request.user)
+    work = get_object_or_404(Work.visible_to(request.user), pk=pk)
     title = work.title
     # Deleting the work cascades to its reminders – cancelling them automatically.
     work.delete()
@@ -122,7 +134,7 @@ def work_delete(request, pk):
 @login_required
 def work_status(request, pk):
     """Quick status/progress update from the list page (AJAX friendly)."""
-    work = get_object_or_404(Work, pk=pk, user=request.user)
+    work = get_object_or_404(Work.visible_to(request.user), pk=pk)
     status = request.POST.get("status", "")
     valid_statuses = {code for code, _label in Work._meta.get_field("status").choices}
     if status in valid_statuses:

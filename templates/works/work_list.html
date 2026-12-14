@@ -24,6 +24,15 @@
   <div class="kave-progress-numbers"><small>{{ completed_count }} completed</small><small>{{ pending_count }} pending</small></div>
 </section>
 
+<nav class="kave-segmented" role="tablist" aria-label="Works views">
+  <a class="kave-segmented-link {% if tab == 'my' %}active{% endif %}" href="{% url 'work_list' %}?tab=my">
+    <i class="bi bi-person"></i> My Works <span class="kave-tab-count">{{ my_count }}</span>
+  </a>
+  <a class="kave-segmented-link {% if tab == 'shared' %}active{% endif %}" href="{% url 'work_list' %}?tab=shared">
+    <i class="bi bi-people"></i> Shared <span class="kave-tab-count">{{ shared_count }}</span>
+  </a>
+</nav>
+
 <section class="kave-stat-grid" aria-label="Work statistics">
   <article class="kave-card kave-card-stat">
     <span class="kave-stat-icon"><i class="bi bi-kanban"></i></span>
@@ -87,6 +96,7 @@
 
 <section class="kave-card">
   <form class="kave-filter-bar" method="get" action="{% url 'work_list' %}">
+    <input type="hidden" name="tab" value="{{ tab }}">
     <input class="form-control kave-input" type="search" name="q" value="{{ q }}" placeholder="Search works…" aria-label="Search works">
     <select class="form-select kave-input" name="status" aria-label="Status filter">
       <option value="" {% if not status_filter %}selected{% endif %}>All statuses</option>
@@ -102,12 +112,12 @@
     </select>
     <button class="btn btn-kave-outline" type="submit"><i class="bi bi-search"></i> Filter</button>
     {% if q or status_filter or priority_filter %}
-      <a class="btn btn-kave-ghost" href="{% url 'work_list' %}"><i class="bi bi-x-circle"></i> Clear</a>
+      <a class="btn btn-kave-ghost" href="{% url 'work_list' %}?tab={{ tab }}"><i class="bi bi-x-circle"></i> Clear</a>
     {% endif %}
   </form>
 </section>
 
-<h2 class="kave-list-heading">All works · {{ works|length }}</h2>
+<h2 class="kave-list-heading">{% if tab == 'shared' %}Shared works{% else %}My works{% endif %} · {{ works|length }}</h2>
 
 <section class="kave-task-list">
   {% for work in works %}
@@ -120,6 +130,9 @@
         {% if work.description %}<p class="kave-task-description">{{ work.description }}</p>{% endif %}
         <div class="kave-task-meta">
           <span class="kave-chip kave-status-{{ work.status }}"><i class="bi bi-flag"></i> {{ work.status_label }}</span>
+          {% if work.is_shared %}
+            <span class="kave-chip kave-chip-shared"><i class="bi bi-people"></i> Shared{% if work.user_id != user.id %} · {{ work.user.profile.name }}{% endif %}</span>
+          {% endif %}
           <span class="kave-chip"><i class="bi bi-calendar-plus"></i> Start {{ work.start_date|date:"M j, Y" }}</span>
           <span class="kave-chip {% if work.is_overdue %}kave-chip-danger{% endif %}">
             <i class="bi bi-calendar-event"></i> {{ work.due_label }}
@@ -148,7 +161,7 @@
       </div>
     </article>
   {% empty %}
-    <div class="kave-empty">No works match this view. Add your first work item to get started.</div>
+    <div class="kave-empty">{% if tab == 'shared' %}No shared works yet. Tick “Share with partner” on a work to see it here.{% else %}No works match this view. Add your first work item to get started.{% endif %}</div>
   {% endfor %}
 </section>
 {% endblock %}

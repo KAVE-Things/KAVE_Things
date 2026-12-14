@@ -63,6 +63,14 @@
         {% for error in form.repeat_interval.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
       </div>
     </div>
+    <div class="form-check kave-share-check">
+      {{ form.is_shared }}
+      <label class="form-check-label" for="{{ form.is_shared.id_for_label }}">
+        {{ form.is_shared.label }}
+        <small class="kave-muted d-block">Shared events appear on both members' schedules and remind both of you.</small>
+      </label>
+      {% for error in form.is_shared.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
+    </div>
     <div class="d-flex gap-2 flex-wrap">
       <button class="btn btn-kave" type="submit">Save Event</button>
       <a class="btn btn-kave-outline" href="{% url 'schedule' %}">Cancel</a>

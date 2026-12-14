@@ -621,6 +621,146 @@ class ScheduleModuleTests(TestCase):
         self.assertEqual(self.client.get(reverse("event_edit", args=[event.pk])).status_code, 404)
 
 
+class SharedWorksScheduleTests(TestCase):
+    """Works and Schedule events gain a shared option (mirroring shared todos)."""
+
+    def setUp(self):
+        self.user1 = User.objects.create_user("kave1", "kave1@example.com", "KaveThings#2026", is_staff=True)
+        self.user2 = User.objects.create_user("kave2", "kave2@example.com", "KaveThings#2027")
+        from django.core.management import call_command
+
+        self.call_command = call_command
+
+    def login(self, username="kave1"):
+        self.client.force_login(User.objects.get(username=username))
+
+    def _create_work(self, shared=False, **overrides):
+        defaults = {
+            "title": "Joint launch plan",
+            "description": "",
+            "start_date": timezone.localdate().isoformat(),
+            "due_date": (timezone.localdate() + timedelta(days=2)).isoformat(),
+            "due_time": "17:00",
+            "priority": "high",
+            "status": "in_progress",
+            "progress_percentage": "10",
+            "reminder_offsets": ["1h"],
+        }
+        if shared:
+            defaults["is_shared"] = "on"
+        defaults.update(overrides)
+        return self.client.post(reverse("work_create"), defaults)
+
+    def _create_event(self, shared=False, **overrides):
+        defaults = {
+            "title": "Joint planning session",
+            "event_date": (timezone.localdate() + timedelta(days=1)).isoformat(),
+            "start_time": "10:00",
+            "end_time": "11:00",
+            "reminder_minutes_before": "",
+            "repeat_type": "none",
+            "repeat_interval": "1",
+        }
+        if shared:
+            defaults["is_shared"] = "on"
+        defaults.update(overrides)
+        return self.client.post(reverse("event_create"), defaults)
+
+    def test_shared_work_lives_in_partner_tabs_and_private_stays_hidden(self):
+        self.login()
+        self._create_work(shared=True, title="Joint launch plan")
+        self._create_work(title="Secret side project")
+        shared_work = Work.objects.get(title="Joint launch plan")
+        private_work = Work.objects.get(title="Secret side project")
+
+        self.login("kave2")
+        shared_page = self.client.get(reverse("work_list") + "?tab=shared")
+        self.assertIn(
+            "Joint launch plan", [w.title for w in shared_page.context["works"]]
+        )
+        my_page = self.client.get(reverse("work_list") + "?tab=my")
+        my_titles = [w.title for w in my_page.context["works"]]
+        self.assertNotIn("Joint launch plan", my_titles)
+        self.assertNotIn("Secret side project", my_titles)
+        self.assertNotContains(my_page, "Secret side project")
+
+        # The partner may open and update a shared work…
+        self.assertEqual(
+            self.client.get(reverse("work_edit", args=[shared_work.pk])).status_code, 200
+        )
+        response = self.client.post(
+            reverse("work_status", args=[shared_work.pk]),
+            {"status": "completed"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        shared_work.refresh_from_db()
+        self.assertEqual(shared_work.status, "completed")
+
+        # …but a private work of the other member stays 404.
+        self.assertEqual(
+            self.client.get(reverse("work_edit", args=[private_work.pk])).status_code, 404
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("work_delete", args=[private_work.pk]),
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            ).status_code,
+            404,
+        )
+
+    def test_shared_event_appears_on_partner_schedule(self):
+        self.login()
+        self._create_event(shared=True, title="Joint planning session")
+        self._create_event(title="Dentist visit")
+        shared_event = ScheduleEvent.objects.get(title="Joint planning session")
+        private_event = ScheduleEvent.objects.get(title="Dentist visit")
+
+        self.login("kave2")
+        page = self.client.get(reverse("schedule"))
+        self.assertContains(page, "Joint planning session")
+        self.assertNotContains(page, "Dentist visit")
+        self.assertEqual(
+            self.client.get(reverse("event_edit", args=[shared_event.pk])).status_code, 200
+        )
+        self.assertEqual(
+            self.client.get(reverse("event_edit", args=[private_event.pk])).status_code, 404
+        )
+
+    def test_shared_work_reminder_notifies_both_members(self):
+        self.login()
+        self._create_work(shared=True, title="Joint launch plan")
+        work = Work.objects.get(title="Joint launch plan")
+        reminder = work.reminders.first()
+        self.assertIsNotNone(reminder)
+        WorkReminder.objects.filter(pk=reminder.pk).update(
+            reminder_at=timezone.now() - timedelta(minutes=1)
+        )
+        self.call_command("send_reminders")
+        recipients = set(
+            Notification.objects.filter(reminder_ref=f"wr:{reminder.pk}").values_list(
+                "user", flat=True
+            )
+        )
+        self.assertEqual(recipients, {self.user1.pk, self.user2.pk})
+
+        # Private works still notify only their owner.
+        self.login()
+        self._create_work(title="Secret side project")
+        private = Work.objects.get(title="Secret side project")
+        private_reminder = private.reminders.first()
+        WorkReminder.objects.filter(pk=private_reminder.pk).update(
+            reminder_at=timezone.now() - timedelta(minutes=1)
+        )
+        self.call_command("send_reminders")
+        recipients = set(
+            Notification.objects.filter(
+                reminder_ref=f"wr:{private_reminder.pk}"
+            ).values_list("user", flat=True)
+        )
+        self.assertEqual(recipients, {self.user1.pk})
+
+
 class ModuleReminderTests(TestCase):
     """Work/Schedule reminder delivery, snoozing, cancellation and dedupe."""
 

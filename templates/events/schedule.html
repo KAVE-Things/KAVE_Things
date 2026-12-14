@@ -36,7 +36,7 @@
         <span class="kave-calendar-day">{{ cell.date|date:"j" }}</span>
         <span class="kave-calendar-events">
           {% for event in cell.events %}
-            <a class="kave-calendar-event" href="{% url 'event_edit' event.id %}" title="{{ event.title }}">{{ event.title }}</a>
+            <a class="kave-calendar-event{% if event.is_shared %} is-shared{% endif %}" href="{% url 'event_edit' event.id %}" title="{{ event.title }}{% if event.is_shared %} · Shared{% endif %}">{{ event.title }}</a>
           {% endfor %}
         </span>
         {% if cell.is_today %}<span class="kave-today-dot" aria-label="Today"></span>{% endif %}
@@ -58,6 +58,7 @@
           <small class="kave-muted">
             {{ row.reminder.reminder_at|date:"D, M j · H:i" }}
             {% if row.event.is_recurring %} · {{ row.event.repeat_label }}{% endif %}
+            {% if row.event.is_shared %} · <i class="bi bi-people"></i> Shared{% endif %}
           </small>
         </span>
         <span class="kave-badge">{{ row.event.reminder_label }}</span>
@@ -77,7 +78,7 @@
         <span class="kave-event-time">{{ item.event.start_time|date:"H:i"|default:"All" }}</span>
         <span class="kave-event-copy">
           <strong>{{ item.event.title }}</strong>
-          <small class="kave-muted">{{ item.event.time_range }}{% if item.event.description %} · {{ item.event.description|truncatechars:60 }}{% endif %}</small>
+          <small class="kave-muted">{{ item.event.time_range }}{% if item.event.description %} · {{ item.event.description|truncatechars:60 }}{% endif %}{% if item.event.is_shared %} · <i class="bi bi-people"></i> Shared{% endif %}</small>
         </span>
       </a>
     {% empty %}
@@ -94,7 +95,7 @@
         <span class="kave-event-time">{{ event.event_date|date:"M j" }}</span>
         <span class="kave-event-copy">
           <strong>{{ event.title }}</strong>
-          <small class="kave-muted">{{ event.time_range }} · {{ event.repeat_label }} · {{ event.reminder_label }}</small>
+          <small class="kave-muted">{{ event.time_range }} · {{ event.repeat_label }} · {{ event.reminder_label }}{% if event.is_shared %} · <i class="bi bi-people"></i> Shared{% endif %}</small>
         </span>
         <i class="bi bi-arrow-right"></i>
       </a>
@@ -110,7 +111,7 @@
         <span class="kave-event-time">{{ event.event_date|date:"M j" }}</span>
         <span class="kave-event-copy">
           <strong>{{ event.title }}</strong>
-          <small class="kave-muted">{{ event.event_date|date:"D, M j, Y" }} · {{ event.time_range }}</small>
+          <small class="kave-muted">{{ event.event_date|date:"D, M j, Y" }} · {{ event.time_range }}{% if event.is_shared %} · <i class="bi bi-people"></i> Shared{% endif %}</small>
         </span>
         <i class="bi bi-arrow-right"></i>
       </a>

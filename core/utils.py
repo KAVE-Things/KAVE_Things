@@ -193,7 +193,7 @@ def dashboard_context(user):
     shared_todo_count = visible_todos.filter(todo_type="shared", is_completed=False).count()
 
     # --- My Works ---------------------------------------------------------
-    works = Work.objects.filter(user=user)
+    works = Work.visible_to(user)
     works_pending = works.exclude(status="completed").count()
     works_completed = works.filter(status="completed").count()
     upcoming_deadlines = list(
@@ -205,13 +205,16 @@ def dashboard_context(user):
 
     # --- Schedule ---------------------------------------------------------
     schedule_today = list(
-        ScheduleEvent.objects.filter(user=user, event_date=today).order_by("start_time")
+        ScheduleEvent.visible_to(user).filter(event_date=today).order_by("start_time")
     )
     upcoming_reminders = []
     now = timezone.now()
     work_reminders = (
         WorkReminder.objects.filter(
-            work__user=user, is_active=True, is_sent=False, reminder_at__gte=now
+            Q(work__user=user) | Q(work__is_shared=True),
+            is_active=True,
+            is_sent=False,
+            reminder_at__gte=now,
         )
         .select_related("work")
         .order_by("reminder_at")[:4]
@@ -227,7 +230,10 @@ def dashboard_context(user):
         )
     event_reminders = (
         ScheduleReminder.objects.filter(
-            event__user=user, is_active=True, is_sent=False, reminder_at__gte=now
+            Q(event__user=user) | Q(event__is_shared=True),
+            is_active=True,
+            is_sent=False,
+            reminder_at__gte=now,
         )
         .select_related("event")
         .order_by("reminder_at")[:4]

@@ -346,6 +346,7 @@ class WorkForm(StyledFormMixin, forms.ModelForm):
             "status",
             "progress_percentage",
             "reminder_offsets",
+            "is_shared",
         ]
         widgets = {
             "title": forms.TextInput(attrs={"placeholder": "e.g. Complete Project Documentation"}),
@@ -408,6 +409,7 @@ class ScheduleEventForm(StyledFormMixin, forms.ModelForm):
             "reminder_minutes_before",
             "repeat_type",
             "repeat_interval",
+            "is_shared",
         ]
         widgets = {
             "title": forms.TextInput(attrs={"placeholder": "e.g. Team sync"}),

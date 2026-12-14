@@ -233,21 +233,32 @@ class Command(BaseCommand):
                 title = f"Work reminder · {reminder.offset_label}"
                 message = f"“{work.title}” is due {phrase} ({work.due_label})."
 
-            if self._notify(
-                key=f"notif:wr:{reminder.id}:{reminder.snooze_count}",
-                user=work.user,
-                title=title,
-                message=message,
-                dry_run=dry_run,
-                kind="reminder",
-                notification_type="work",
-                related_id=work.id,
-                reminder_ref=f"wr:{reminder.id}",
-                scheduled_at=reminder.reminder_at,
-                occurrence_date=work.due_date,
-                url=reverse("work_edit", args=[work.id]),
-            ):
-                created += 1
+            # Individual works notify only their owner; shared works notify
+            # everyone who can see them.
+            if work.is_shared:
+                recipients = list(User.objects.filter(is_active=True))
+            else:
+                recipients = [work.user]
+
+            for user in recipients:
+                key = f"notif:wr:{reminder.id}:{reminder.snooze_count}"
+                if user.id != work.user_id:
+                    key = f"{key}:{user.id}"
+                if self._notify(
+                    key=key,
+                    user=user,
+                    title=title,
+                    message=message,
+                    dry_run=dry_run,
+                    kind="reminder",
+                    notification_type="work",
+                    related_id=work.id,
+                    reminder_ref=f"wr:{reminder.id}",
+                    scheduled_at=reminder.reminder_at,
+                    occurrence_date=work.due_date,
+                    url=reverse("work_edit", args=[work.id]),
+                ):
+                    created += 1
             if not dry_run:
                 WorkReminder.objects.filter(pk=reminder.pk, is_sent=False).update(is_sent=True)
         return created
@@ -277,21 +288,32 @@ class Command(BaseCommand):
                 f"“{event.title}” on {reminder.occurrence_date:%a, %d %b} "
                 f"({event.time_range})."
             )
-            if self._notify(
-                key=f"notif:sr:{reminder.id}:{reminder.snooze_count}",
-                user=event.user,
-                title=title,
-                message=message,
-                dry_run=dry_run,
-                kind="reminder",
-                notification_type="schedule",
-                related_id=event.id,
-                reminder_ref=f"sr:{reminder.id}",
-                scheduled_at=reminder.reminder_at,
-                occurrence_date=reminder.occurrence_date,
-                url=reverse("event_edit", args=[event.id]),
-            ):
-                created += 1
+            # Individual events notify only their owner; shared events notify
+            # everyone who can see them.
+            if event.is_shared:
+                recipients = list(User.objects.filter(is_active=True))
+            else:
+                recipients = [event.user]
+
+            for user in recipients:
+                key = f"notif:sr:{reminder.id}:{reminder.snooze_count}"
+                if user.id != event.user_id:
+                    key = f"{key}:{user.id}"
+                if self._notify(
+                    key=key,
+                    user=user,
+                    title=title,
+                    message=message,
+                    dry_run=dry_run,
+                    kind="reminder",
+                    notification_type="schedule",
+                    related_id=event.id,
+                    reminder_ref=f"sr:{reminder.id}",
+                    scheduled_at=reminder.reminder_at,
+                    occurrence_date=reminder.occurrence_date,
+                    url=reverse("event_edit", args=[event.id]),
+                ):
+                    created += 1
             if not dry_run:
                 ScheduleReminder.objects.filter(pk=reminder.pk, is_sent=False).update(is_sent=True)
         return created
@@ -310,19 +332,27 @@ class Command(BaseCommand):
                 continue
             if not work.user.is_active:
                 continue
-            if self._notify(
-                key=f"work-overdue:{work.id}",
-                user=work.user,
-                title="Work overdue",
-                message=f"“{work.title}” was due {work.due_label}. Update its status or progress.",
-                dry_run=dry_run,
-                kind="overdue",
-                notification_type="work",
-                related_id=work.id,
-                occurrence_date=work.due_date,
-                url=reverse("work_edit", args=[work.id]),
-            ):
-                created += 1
+            if work.is_shared:
+                recipients = list(User.objects.filter(is_active=True))
+            else:
+                recipients = [work.user]
+            for user in recipients:
+                key = f"work-overdue:{work.id}"
+                if user.id != work.user_id:
+                    key = f"{key}:{user.id}"
+                if self._notify(
+                    key=key,
+                    user=user,
+                    title="Work overdue",
+                    message=f"“{work.title}” was due {work.due_label}. Update its status or progress.",
+                    dry_run=dry_run,
+                    kind="overdue",
+                    notification_type="work",
+                    related_id=work.id,
+                    occurrence_date=work.due_date,
+                    url=reverse("work_edit", args=[work.id]),
+                ):
+                    created += 1
         return created
 
     # ------------------------------------------------------------------

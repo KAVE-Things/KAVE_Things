@@ -34,8 +34,8 @@ def _parse_date(value, default=None):
 
 
 def _events_for_range(user, start, end):
-    """Occurrence dicts for the user's events within [start, end]."""
-    events = ScheduleEvent.objects.filter(user=user).filter(
+    """Occurrence dicts for events the user can see within [start, end]."""
+    events = ScheduleEvent.visible_to(user).filter(
         Q(event_date__lte=end)
         & (Q(repeat_type="none") | Q(repeat_type__in=["daily", "weekly", "monthly", "custom"]))
     )
@@ -87,7 +87,8 @@ def schedule_home(request):
     now = timezone.now()
 
     upcoming_reminders = list(
-        ScheduleEvent.objects.filter(user=request.user, reminders__is_active=True, reminders__is_sent=False)
+        ScheduleEvent.visible_to(request.user)
+        .filter(reminders__is_active=True, reminders__is_sent=False)
         .select_related("user")
         .order_by("event_date", "start_time")[:8]
     )
@@ -104,11 +105,11 @@ def schedule_home(request):
         _events_for_range(request.user, today, today)
     )
     past_events = list(
-        ScheduleEvent.objects.filter(user=request.user, event_date__lt=today)
+        ScheduleEvent.visible_to(request.user).filter(event_date__lt=today)
         .order_by("-event_date", "-start_time")[:10]
     )
     upcoming_events = list(
-        ScheduleEvent.objects.filter(user=request.user, event_date__gte=today)
+        ScheduleEvent.visible_to(request.user).filter(event_date__gte=today)
         .order_by("event_date", "start_time")[:10]
     )
 
@@ -159,7 +160,8 @@ def event_create(request):
 
 @login_required
 def event_edit(request, pk):
-    event = get_object_or_404(ScheduleEvent, pk=pk, user=request.user)
+    # Owner or any member who can see a shared event may edit it.
+    event = get_object_or_404(ScheduleEvent.visible_to(request.user), pk=pk)
     if request.method == "POST":
         form = ScheduleEventForm(request.POST, instance=event)
         if form.is_valid():
@@ -178,7 +180,7 @@ def event_edit(request, pk):
 @require_POST
 @login_required
 def event_delete(request, pk):
-    event = get_object_or_404(ScheduleEvent, pk=pk, user=request.user)
+    event = get_object_or_404(ScheduleEvent.visible_to(request.user), pk=pk)
     title = event.title
     # ScheduleReminder rows cascade with the event – reminders cancel automatically.
     event.delete()

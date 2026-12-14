@@ -9,7 +9,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
 from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models
-from django.db.models import F
+from django.db.models import F, Q
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.urls import reverse
@@ -991,6 +991,11 @@ class Work(models.Model):
     """A personal work item with deadlines, progress and reminder policy."""
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="works")
+    is_shared = models.BooleanField(
+        default=False,
+        verbose_name="Share with partner",
+        help_text="Shared works are visible (and editable) by both members.",
+    )
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     start_date = models.DateField(default=timezone.localdate)
@@ -1016,6 +1021,11 @@ class Work(models.Model):
 
     def __str__(self):
         return self.title
+
+    @classmethod
+    def visible_to(cls, user):
+        """Works a user may see: everything they own plus every shared one."""
+        return cls.objects.filter(Q(user=user) | Q(is_shared=True))
 
     @property
     def priority_label(self):
@@ -1123,6 +1133,11 @@ class ScheduleEvent(models.Model):
     """A personal calendar event on the Schedule page, independent of works."""
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="schedule_events")
+    is_shared = models.BooleanField(
+        default=False,
+        verbose_name="Share with partner",
+        help_text="Shared events appear on both members' schedules.",
+    )
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     event_date = models.DateField(default=timezone.localdate)
@@ -1155,6 +1170,11 @@ class ScheduleEvent(models.Model):
 
     def __str__(self):
         return f"{self.title} · {self.event_date:%d %b %Y}"
+
+    @classmethod
+    def visible_to(cls, user):
+        """Events a user may see: everything they own plus every shared one."""
+        return cls.objects.filter(Q(user=user) | Q(is_shared=True))
 
     @property
     def is_recurring(self):
