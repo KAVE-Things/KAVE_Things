@@ -167,7 +167,16 @@ def dashboard_context(user):
     progress = round((completed / total) * 100) if total else 0
     today_events = day_events(today)
     activities_today = DailyActivity.objects.filter(date=today).select_related("user", "user__profile")
-    recent_images = ActivityImage.objects.select_related("user", "user__profile")[:6]
+    # Only images this member may actually open (own + actively shared) —
+    # matches image_thumbnail/image_preview's user_can_view enforcement.
+    recent_images = (
+        ActivityImage.objects.filter(
+            Q(user=user)
+            | Q(shared_access__recipient=user, shared_access__is_active=True)
+        )
+        .select_related("user", "user__profile")
+        .distinct()[:6]
+    )
     from .models import (
         ActivityFeed,
         Notification,

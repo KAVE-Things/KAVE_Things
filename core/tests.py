@@ -1480,3 +1480,37 @@ class GallerySharingTests(TestCase):
             self.client.get(reverse("image_preview", args=[image.pk])).status_code,
             404,
         )
+
+    def test_dashboard_recent_images_only_show_viewable_images(self):
+        """The dashboard strip must not link images the member cannot open."""
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("image_upload"),
+            {
+                "images": [
+                    SimpleUploadedFile("one.png", make_image_bytes("PNG"), content_type="image/png"),
+                ],
+                "captions": ["Owner only"],
+                "description": "",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        private_image = ActivityImage.objects.get(caption="Owner only")
+
+        # Recipient sees no unshared image on the dashboard…
+        self.client.force_login(self.recipient)
+        page = self.client.get(reverse("dashboard"))
+        self.assertNotContains(page, reverse("image_thumbnail", args=[private_image.pk]))
+
+        # …but once it is shared, the strip (and the thumbnail) work.
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("image_share", args=[private_image.pk]),
+            {"recipient": str(self.recipient.pk), "permission_level": "shared"},
+        )
+        self.client.force_login(self.recipient)
+        page = self.client.get(reverse("dashboard"))
+        self.assertContains(page, reverse("image_thumbnail", args=[private_image.pk]))
+        thumb = self.client.get(reverse("image_thumbnail", args=[private_image.pk]))
+        self.assertEqual(thumb.status_code, 200)
+        thumb.close()
