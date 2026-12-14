@@ -1175,6 +1175,103 @@ class DocumentVaultTests(TestCase):
         )
 
 
+class DocumentPickerTests(TestCase):
+    """The in-app viewer's document picker endpoint."""
+
+    def setUp(self):
+        self.media = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media.cleanup)
+        self.settings_override = override_settings(MEDIA_ROOT=self.media.name)
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+        self.owner = User.objects.create_user(
+            "pickerowner", "pickerowner@example.com", "KaveThings#2026"
+        )
+        self.recipient = User.objects.create_user(
+            "pickerrecipient", "pickerrecipient@example.com", "KaveThings#2027"
+        )
+        self.stranger = User.objects.create_user(
+            "pickerstranger", "pickerstranger@example.com", "KaveThings#2028"
+        )
+        self.category = DocumentCategory.objects.filter(owner__isnull=True).first()
+
+    def _upload_pdf(self, owner, title):
+        self.client.force_login(owner)
+        response = self.client.post(
+            reverse("document_upload"),
+            {
+                "files": [SimpleUploadedFile("doc.pdf", b"%PDF-1.4\n%picker", content_type="application/pdf")],
+                "titles": [title],
+                "category": str(self.category.pk),
+                "description": "",
+                "expiry_date": "",
+                "expiry_reminder_days": "30",
+                "expiry_reminder_enabled": "on",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 201)
+        return Document.objects.get(title=title)
+
+    def _picker_titles(self, user):
+        self.client.force_login(user)
+        response = self.client.get(reverse("document_picker"))
+        self.assertEqual(response.status_code, 200)
+        payload = json.loads(response.content)
+        return [item["title"] for item in payload["documents"]], payload["documents"]
+
+    def test_picker_returns_own_and_shared_documents_only(self):
+        own = self._upload_pdf(self.owner, "Owner Resume")
+        shared = self._upload_pdf(self.owner, "Shared Contract")
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("document_share", args=[shared.pk]),
+            {"recipient": str(self.recipient.pk), "permission_level": "view_only"},
+        )
+        stranger_doc = self._upload_pdf(self.stranger, "Stranger Notes")
+
+        titles, items = self._picker_titles(self.recipient)
+        self.assertEqual(titles, ["Shared Contract"])
+        self.assertEqual(items[0]["id"], shared.pk)
+        self.assertFalse(items[0]["is_owner"])
+        self.assertTrue(items[0]["preview_url"].endswith(f"/documents/{shared.pk}/preview/"))
+
+        titles, items = self._picker_titles(self.owner)
+        self.assertCountEqual(titles, ["Owner Resume", "Shared Contract"])
+        self.assertTrue(all(item["is_owner"] for item in items))
+
+        titles, _ = self._picker_titles(self.stranger)
+        self.assertEqual(titles, ["Stranger Notes"])
+        self.assertNotIn("Owner Resume", titles)
+        self.assertNotIn("Shared Contract", titles)
+
+    def test_picker_requires_login_and_ignores_revoked_shares(self):
+        response = self.client.get(reverse("document_picker"))
+        self.assertEqual(response.status_code, 302)
+
+        document = self._upload_pdf(self.owner, "Revoked Doc")
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("document_share", args=[document.pk]),
+            {"recipient": str(self.recipient.pk), "permission_level": "view_only"},
+        )
+        access = SharedAccess.objects.get(object_id=document.pk, recipient=self.recipient)
+        access.is_active = False
+        access.save(update_fields=["is_active"])
+
+        titles, _ = self._picker_titles(self.recipient)
+        self.assertEqual(titles, [])
+
+    def test_detail_page_offers_in_app_viewer_instead_of_iframe(self):
+        document = self._upload_pdf(self.owner, "Viewer Resume")
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse("document_detail", args=[document.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data-kave-pdf-url")
+        self.assertContains(response, "View in app")
+        self.assertNotContains(response, "<iframe")
+
+
 class GallerySharingTests(TestCase):
     def setUp(self):
         self.media = tempfile.TemporaryDirectory()

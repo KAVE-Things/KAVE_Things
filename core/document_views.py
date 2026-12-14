@@ -3,14 +3,16 @@ from pathlib import Path
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import DocumentCategoryForm, DocumentForm
-from .models import Document, DocumentCategory
+from .models import Document, DocumentCategory, SharedAccess
 
 
 def _document_file_response(document, *, download):
@@ -66,6 +68,45 @@ def document_list(request):
         "active_page": "documents",
     }
     return render(request, "documents/document_list.html", context)
+
+
+@login_required
+def document_picker(request):
+    """JSON list of documents the current user may open in the in-app viewer.
+
+    Powers the "Documents" picker on My Works, Schedule and Shared To-Do.
+    """
+    document_ct = ContentType.objects.get_for_model(Document)
+    shared_ids = SharedAccess.objects.filter(
+        recipient=request.user,
+        is_active=True,
+        content_type=document_ct,
+    ).values_list("object_id", flat=True)
+
+    documents = (
+        Document.objects.filter(Q(owner=request.user) | Q(pk__in=list(shared_ids)))
+        .distinct()
+        .select_related("category", "owner__profile")
+        .order_by("-created_at")
+    )
+
+    items = []
+    for doc in documents:
+        if not doc.user_can_view(request.user):
+            continue
+        items.append(
+            {
+                "id": doc.pk,
+                "title": doc.title,
+                "category": doc.category.name,
+                "extension": doc.file_extension,
+                "size_label": doc.file_size_label,
+                "is_owner": doc.owner_id == request.user.id,
+                "preview_url": reverse("document_preview", args=[doc.pk]),
+                "download_url": reverse("document_download", args=[doc.pk]),
+            }
+        )
+    return JsonResponse({"documents": items})
 
 
 @login_required

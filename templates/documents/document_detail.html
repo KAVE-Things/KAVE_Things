@@ -20,7 +20,19 @@
 <div class="kave-grid-2 kave-document-detail-grid">
   <section class="kave-card kave-document-preview">
     {% if document.file_extension == 'pdf' %}
-      <iframe src="{% url 'document_preview' document.id %}" title="{{ document.title }}"></iframe>
+      <div class="kave-doc-launch">
+        <i class="bi bi-file-earmark-pdf"></i>
+        <p><strong>{{ document.original_filename }}</strong><br><span class="kave-muted">PDF · {{ document.file_size_label }}</span></p>
+        <button
+          type="button"
+          class="btn btn-kave"
+          data-kave-pdf-url="{% url 'document_preview' document.id %}"
+          data-kave-pdf-title="{{ document.title }}"
+          data-kave-pdf-type="pdf"
+          data-kave-pdf-meta="PDF · {{ document.file_size_label }}"
+          data-kave-pdf-download="{% url 'document_download' document.id %}"
+        ><i class="bi bi-eye"></i> View in app</button>
+      </div>
     {% elif document.file_extension == 'jpg' or document.file_extension == 'jpeg' or document.file_extension == 'png' %}
       <img src="{% url 'document_preview' document.id %}" alt="{{ document.title }}">
     {% else %}

@@ -9,7 +9,10 @@
     <h1>My Works</h1>
     <p class="kave-muted">Track every work item from start date to deadline with automatic reminders.</p>
   </div>
-  <a class="btn btn-kave" href="{% url 'work_create' %}"><i class="bi bi-plus-lg"></i> Work</a>
+  <div class="kave-task-actions">
+    <button type="button" class="btn btn-kave-outline" data-kave-doc-picker><i class="bi bi-file-earmark-arrow-down"></i> Documents</button>
+    <a class="btn btn-kave" href="{% url 'work_create' %}"><i class="bi bi-plus-lg"></i> Work</a>
+  </div>
 </section>
 
 <section class="kave-card kave-progress-card">

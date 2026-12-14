@@ -9,7 +9,10 @@
     <h1>Schedule</h1>
     <p class="kave-muted">Monthly, weekly and daily views of tasks, routines and plans.</p>
   </div>
-  <a class="btn btn-kave" href="{% url 'schedule_create' %}"><i class="bi bi-calendar-plus"></i> Add</a>
+  <div class="kave-task-actions">
+    <button type="button" class="btn btn-kave-outline" data-kave-doc-picker><i class="bi bi-file-earmark-arrow-down"></i> Documents</button>
+    <a class="btn btn-kave" href="{% url 'schedule_create' %}"><i class="bi bi-calendar-plus"></i> Add</a>
+  </div>
 </section>
 
 <div class="kave-segmented" role="tablist" aria-label="Calendar view">

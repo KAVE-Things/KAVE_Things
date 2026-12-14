@@ -9,7 +9,10 @@
     <h1>Todo Lists</h1>
     <p class="kave-muted">Keep personal items private and share the ones that matter with both members.</p>
   </div>
-  <a class="btn btn-kave" href="{% url 'todo_create' %}"><i class="bi bi-plus-lg"></i> Todo</a>
+  <div class="kave-task-actions">
+    <button type="button" class="btn btn-kave-outline" data-kave-doc-picker><i class="bi bi-file-earmark-arrow-down"></i> Documents</button>
+    <a class="btn btn-kave" href="{% url 'todo_create' %}"><i class="bi bi-plus-lg"></i> Todo</a>
+  </div>
 </section>
 
 <section class="kave-card kave-progress-card">

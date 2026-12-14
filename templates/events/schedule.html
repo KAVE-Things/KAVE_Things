@@ -9,7 +9,10 @@
     <h1>Schedule</h1>
     <p class="kave-muted">Personal events with repeats, reminders and automatic cancellation on delete.</p>
   </div>
-  <a class="btn btn-kave" href="{% url 'event_create' %}"><i class="bi bi-calendar-plus"></i> Event</a>
+  <div class="kave-task-actions">
+    <button type="button" class="btn btn-kave-outline" data-kave-doc-picker><i class="bi bi-file-earmark-arrow-down"></i> Documents</button>
+    <a class="btn btn-kave" href="{% url 'event_create' %}"><i class="bi bi-calendar-plus"></i> Event</a>
+  </div>
 </section>
 
 <div class="kave-card kave-toolbar">

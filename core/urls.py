@@ -38,6 +38,7 @@ urlpatterns = [
     path("gallery/<int:pk>/share/", sharing_views.image_share, name="image_share"),
     # Documents
     path("documents/", document_views.document_list, name="document_list"),
+    path("documents/picker/", document_views.document_picker, name="document_picker"),
     path("documents/upload/", document_views.document_upload, name="document_upload"),
     path("documents/<int:pk>/", document_views.document_detail, name="document_detail"),
     path("documents/<int:pk>/edit/", document_views.document_edit, name="document_edit"),

@@ -191,8 +191,82 @@
     </div>
   </div>
 
+  <!-- In-app document viewer: keeps the PWA open instead of launching the OS PDF handler -->
+  <div
+    class="kave-pdf-viewer"
+    id="kavePdfViewer"
+    hidden
+    role="dialog"
+    aria-modal="true"
+    aria-label="Document viewer"
+    data-pdfjs="{% static 'vendor/pdfjs/pdf.min.js' %}"
+    data-pdfjs-worker="{% static 'vendor/pdfjs/pdf.worker.min.js' %}"
+    data-picker-url="{% url 'document_picker' %}"
+  >
+    <header class="kave-pdf-viewer-bar">
+      <button type="button" class="kave-icon-button" id="kavePdfClose" aria-label="Close document viewer">
+        <i class="bi bi-x-lg"></i>
+      </button>
+      <strong id="kavePdfTitle">Document</strong>
+      <span class="kave-pdf-viewer-meta" id="kavePdfMeta"></span>
+    </header>
+    <div class="kave-pdf-viewer-stage" id="kavePdfStage">
+      <div class="kave-pdf-viewer-status" id="kavePdfLoading" hidden>
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        <span>Opening document…</span>
+      </div>
+      <div class="kave-pdf-viewer-status kave-pdf-viewer-status-error" id="kavePdfError" hidden></div>
+      <canvas id="kavePdfCanvas" hidden></canvas>
+      <img id="kavePdfImage" class="kave-pdf-viewer-image" hidden alt="">
+      <div class="kave-pdf-viewer-status" id="kavePdfUnsupported" hidden>
+        <i class="bi bi-file-earmark-arrow-down"></i>
+        <p>This file type can't be displayed inside the app.</p>
+        <a class="btn btn-kave" id="kavePdfUnsupportedDownload" href="#">Download file</a>
+      </div>
+    </div>
+    <footer class="kave-pdf-viewer-controls" id="kavePdfControls" hidden>
+      <button type="button" class="kave-icon-button" id="kavePdfPrev" aria-label="Previous page">
+        <i class="bi bi-chevron-left"></i>
+      </button>
+      <span class="kave-pdf-viewer-page" id="kavePdfPage">–</span>
+      <button type="button" class="kave-icon-button" id="kavePdfNext" aria-label="Next page">
+        <i class="bi bi-chevron-right"></i>
+      </button>
+      <span class="kave-pdf-viewer-spacer"></span>
+      <button type="button" class="kave-icon-button" id="kavePdfZoomOut" aria-label="Zoom out">
+        <i class="bi bi-dash-lg"></i>
+      </button>
+      <button type="button" class="kave-icon-button" id="kavePdfZoomIn" aria-label="Zoom in">
+        <i class="bi bi-plus-lg"></i>
+      </button>
+      <a class="kave-icon-button" id="kavePdfDownload" href="#" aria-label="Download document">
+        <i class="bi bi-download"></i>
+      </a>
+    </footer>
+  </div>
+
+  <!-- Document picker: choose what to open in the viewer -->
+  <div class="modal fade kave-doc-picker" id="kaveDocPicker" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header kave-doc-picker-header">
+          <strong class="modal-title"><i class="bi bi-file-earmark-arrow-down"></i> Documents</strong>
+          <button type="button" class="kave-icon-button" data-bs-dismiss="modal" aria-label="Close document picker">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+        <div class="modal-body kave-doc-picker-body">
+          <div class="kave-doc-picker-list" id="kaveDocPickerList">
+            <div class="kave-doc-picker-loading">Loading documents…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}" defer></script>
   <script src="{% static 'js/app.js' %}" defer></script>
+  <script src="{% static 'js/pdf_viewer.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
