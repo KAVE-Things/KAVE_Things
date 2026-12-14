@@ -70,12 +70,6 @@
       <a href="{% url 'activity_feed' %}" class="kave-nav-link {% block nav_feed %}{% endblock %}">
         <i class="bi bi-rss-square"></i><span>Activity Feed</span>
       </a>
-      <a href="{% url 'task_list' %}" class="kave-nav-link {% block nav_shared_tasks %}{% endblock %}">
-        <i class="bi bi-list-task"></i><span>Shared To-Do List</span>
-      </a>
-      <a href="{% url 'calendar' %}" class="kave-nav-link {% block nav_legacy_calendar %}{% endblock %}">
-        <i class="bi bi-calendar2-week"></i><span>Task Calendar</span>
-      </a>
       <a href="{% url 'notifications' %}" class="kave-nav-link kave-nav-notifications {% block nav_notifications %}{% endblock %}">
         <i class="bi bi-bell"></i><span>Notifications</span>
         {% if unread_notification_count %}<span class="kave-nav-badge">{{ unread_notification_count }}</span>{% endif %}

@@ -12,10 +12,19 @@
     {{ form.non_field_errors }}
     <div class="kave-upload-dropzone" id="kaveGalleryDropzone">
       <i class="bi bi-images"></i>
-      <strong>Drop photos here</strong>
-      <span>or choose multiple photos from this device</span>
+      <strong>Add photos</strong>
+      <span>Pick from your gallery or file manager, or take a photo with the camera</span>
       {{ form.image.label_tag }}
       {{ form.image }}
+      <input type="file" id="kaveGalleryCameraInput" accept="image/*" capture="environment" hidden>
+      <div class="kave-upload-actions">
+        <button type="button" class="btn btn-kave-outline btn-sm" id="kaveGalleryPickBtn">
+          <i class="bi bi-folder2-open"></i> Gallery / Files
+        </button>
+        <button type="button" class="btn btn-kave-outline btn-sm" id="kaveGalleryCameraBtn">
+          <i class="bi bi-camera"></i> Take Photo
+        </button>
+      </div>
     </div>
     <div id="kaveGalleryPreview" class="kave-gallery-upload-preview"></div>
     {% for error in form.image.errors %}<div class="kave-field-error">{{ error }}</div>{% endfor %}
@@ -53,6 +62,9 @@
     const progressBar = document.getElementById("kaveGalleryProgressBar");
     const progressText = document.getElementById("kaveGalleryProgressText");
     const status = document.getElementById("kaveGalleryUploadStatus");
+    const cameraInput = document.getElementById("kaveGalleryCameraInput");
+    const pickBtn = document.getElementById("kaveGalleryPickBtn");
+    const cameraBtn = document.getElementById("kaveGalleryCameraBtn");
     let selectedFiles = [];
 
     function renderFiles(files) {
@@ -75,6 +87,15 @@
     }
 
     input.addEventListener("change", () => renderFiles(input.files));
+    pickBtn.addEventListener("click", () => input.click());
+    cameraBtn.addEventListener("click", () => cameraInput.click());
+    cameraInput.addEventListener("change", () => {
+      if (!cameraInput.files.length) return;
+      // Camera shots are appended to whatever was already picked from the
+      // gallery so both sources end up in the same upload.
+      renderFiles(selectedFiles.concat(Array.from(cameraInput.files)));
+      cameraInput.value = "";
+    });
     ["dragenter", "dragover"].forEach((type) => dropzone.addEventListener(type, (event) => {
       event.preventDefault();
       dropzone.classList.add("is-dragging");

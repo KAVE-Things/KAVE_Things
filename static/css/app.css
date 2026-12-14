@@ -507,6 +507,10 @@ img.kave-logo { object-fit: cover; display: block; }
 .kave-upload-dropzone.is-dragging { background: #f5dff1; border-color: var(--kave-purple); transform: scale(1.01); }
 .kave-upload-dropzone > i { font-size: 34px; color: var(--kave-purple); }
 .kave-upload-dropzone input[type="file"] { max-width: 100%; margin-top: 8px; }
+/* Mobile pickers are driven by the Gallery/Files + Take Photo buttons */
+.kave-upload-dropzone input[type="file"],
+.kave-upload-dropzone label[for] { display: none; }
+.kave-upload-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
 .kave-upload-file-list { display: grid; gap: 10px; }
 .kave-upload-file { display: grid; grid-template-columns: 58px 1fr; gap: 10px; align-items: center; padding: 10px; background: #fbf5fa; border-radius: 14px; }
 .kave-upload-preview { width: 58px; height: 58px; border-radius: 12px; background: #efe3f8; display: grid; place-items: center; overflow: hidden; color: var(--kave-purple); font-size: 26px; }

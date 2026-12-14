@@ -203,7 +203,7 @@ class ImageForm(StyledFormMixin, forms.ModelForm):
         fields = ["image", "caption", "description"]
         widgets = {
             "image": forms.ClearableFileInput(
-                attrs={"accept": "image/jpeg,image/png,image/webp", "capture": "environment"}
+                attrs={"accept": "image/jpeg,image/png,image/webp"}
             ),
             "caption": forms.TextInput(attrs={"placeholder": "Give this moment a title"}),
             "description": forms.Textarea(
