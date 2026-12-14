@@ -32,6 +32,15 @@ def remove_default_categories(apps, schema_editor):
     DocumentCategory.objects.filter(owner__isnull=True).delete()
 
 
+def shared_access_owner_not_recipient():
+    # Django 6.x only accepts `condition`; Django 4.2 only accepts `check`.
+    q = models.Q(('owner', models.F('recipient')), _negated=True)
+    try:
+        return models.CheckConstraint(condition=q, name='shared_access_owner_not_recipient')
+    except TypeError:
+        return models.CheckConstraint(check=q, name='shared_access_owner_not_recipient')
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -99,7 +108,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='sharedaccess',
-            constraint=models.CheckConstraint(check=models.Q(('owner', models.F('recipient')), _negated=True), name='shared_access_owner_not_recipient'),
+            constraint=shared_access_owner_not_recipient(),
         ),
         migrations.AddConstraint(
             model_name='documentcategory',

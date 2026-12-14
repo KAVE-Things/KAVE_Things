@@ -694,6 +694,19 @@ class Document(models.Model):
         return result
 
 
+def _check_constraint(check, name):
+    """Build a CheckConstraint that works across Django versions.
+
+    Newer Django (6.x, as pinned in requirements.txt) only accepts the
+    ``condition`` kwarg; Django 4.2 only accepts ``check``. Try the new
+    name first and fall back so the app runs on both.
+    """
+    try:
+        return models.CheckConstraint(condition=check, name=name)
+    except TypeError:
+        return models.CheckConstraint(check=check, name=name)
+
+
 class SharedAccess(models.Model):
     PERMISSION_CHOICES = [
         ("view_only", "View Only"),
@@ -721,9 +734,9 @@ class SharedAccess(models.Model):
                 fields=["owner", "recipient", "content_type", "object_id"],
                 name="unique_shared_content_recipient",
             ),
-            models.CheckConstraint(
-                check=~models.Q(owner=F("recipient")),
-                name="shared_access_owner_not_recipient",
+            _check_constraint(
+                ~models.Q(owner=F("recipient")),
+                "shared_access_owner_not_recipient",
             ),
         ]
         indexes = [
